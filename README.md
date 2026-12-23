@@ -16,6 +16,10 @@
 - `app.js` / `export.js`：原测厚计算及报告功能
 - `tests/regression.cjs`：测厚回归测试
 
+## 工作台布局
+- 左上角「收起导航 / 展开导航」独立控制左侧导航栏，自动记住本浏览器的折叠状态；右侧工作区自适应宽度。
+- 仍可使用「展开工作区」聚焦模式，恢复布局时保留之前的导航偏好；切换布局不会重新加载模块。
+
 ## 添加新分析模块
 1. 创建 `modules/<id>/index.html`，其中可引用本模块独立的 CSS/JS。
 2. 在 `modules.js` 中注册：`{id:'flatness',name:'平面度分析',group:'尺寸与形貌',icon:'plane',tone:'teal',status:'ready',entry:'./modules/flatness/index.html',description:'...',tags:['XYZ']}`。

@@ -6,14 +6,14 @@
 <meta name="description" content="面向工业精密测量的模块化数据分析工作台">
 <title>数据分析工作台</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="./probe.svg">
-<link rel="stylesheet" href="./workspace.css?v=range2">
+<link rel="stylesheet" href="./workspace.css?v=nav3">
 <script src="./modules.js?v=range2" defer></script>
-<script src="./workspace.js?v=range2" defer></script>
+<script src="./workspace.js?v=nav3" defer></script>
 </head>
 <body>
 <a class="skip" href="#main-content">跳至内容</a>
 <div class="shell">
-  <aside class="sidebar" aria-label="工作台导航">
+  <aside id="workbenchSidebar" class="sidebar" aria-label="工作台导航">
     <a class="brand" href="#overview"><img src="./probe.svg" width="39" height="39" alt=""><span><strong>数据分析工作台</strong><small>精密测量与分析</small></span></a>
     <div class="side-caption">工作空间</div>
     <nav id="nav" aria-label="分析模块"></nav>
@@ -21,7 +21,7 @@
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <nav class="crumb" aria-label="当前位置"><a href="#overview">工作台</a><span class="chevron" aria-hidden="true">/</span><span id="currentCrumb" aria-current="page">总览</span></nav>
+      <div class="topbar-start"><button type="button" id="sidebarToggle" class="sidebar-toggle" aria-controls="workbenchSidebar" aria-expanded="true" aria-label="收起导航" title="收起导航"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sidebar-arrow" d="m16 9-3 3 3 3"/></svg><span>收起导航</span></button><nav class="crumb" aria-label="当前位置"><a href="#overview">工作台</a><span class="chevron" aria-hidden="true">/</span><span id="currentCrumb" aria-current="page">总览</span></nav></div>
       <div class="top-right"><button type="button" class="filter" id="focusMode" hidden aria-pressed="false">展开工作区</button><span class="live-status"><i></i> 模块化工作空间</span><a id="openDirect" title="新窗口不带入当前数据" hidden target="_blank" rel="noopener" class="text-link">独立打开</a></div>
     </header>
     <nav id="openTabs" hidden aria-label="当前打开的模块"></nav>
