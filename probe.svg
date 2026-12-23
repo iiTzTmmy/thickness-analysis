@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>测厚分析台 · 对射测厚</title>
+  <defs>
+    <linearGradient id="blue" x2=".7" y2="1">
+      <stop stop-color="#3988ff"/>
+      <stop offset="1" stop-color="#1049d3"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#blue)"/>
+  <path fill="white" d="M20 8h24v8l-8 7h-8l-8-7zM20 56h24v-8l-8-7h-8l-8 7z"/>
+  <path stroke="#a7faff" stroke-width="4" d="M32 23v18"/>
+  <rect x="8" y="28" width="48" height="8" rx="4" fill="#62f0ff"/>
+  <circle cx="32" cy="32" r="4" fill="white"/>
+</svg>
