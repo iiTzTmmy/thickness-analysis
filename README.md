@@ -1,1 +1,21 @@
-# thickness-analysis
+# 数据分析工作台
+面向工业精密测量的静态模块化工作台，仍使用 GitHub Pages 原地址。没有后端，也不改变现有测厚计算和报告流程。
+
+## 目录结构
+- `index.html`：统一工作台和模块总览
+- `workspace.css`：导航、卡片、响应式布局
+- `modules.js`：模块注册表（标题、分组、图标、状态、入口）
+- `workspace.js`：根据注册表自动生成菜单、筛选、卡片及 hash 路由
+- `modules/thickness/index.html`：原测厚分析台入口，独立模块
+- `app.js` / `export.js`：原测厚计算及报告功能
+- `tests/regression.cjs`：测厚回归测试
+
+## 添加新分析模块
+1. 创建 `modules/<id>/index.html`，其中可引用本模块独立的 CSS/JS。
+2. 在 `modules.js` 中注册：`{id:'flatness',name:'平面度分析',group:'尺寸与形貌',icon:'plane',tone:'teal',status:'ready',entry:'./modules/flatness/index.html',description:'...',tags:['XYZ']}`。
+3. 总览、菜单、筛选和路由会自动生成，无需修改其他模块代码。规划中的模块应标为 `planned`，不要提供不可用入口。
+4. 模块使用同源 iframe 隔离运行，工作台内切换模块时保留已打开模块的页面状态（刷新或关闭页面仍会丢失内存数据）。嵌入式报告下载可调用同源父页面的 `saveWorkspaceFile(blob, filename)`。通过 `#thickness` 直达测厚分析；也可在模块页点击独立打开。
+5. 检查移动端、导入校验、实际统计口径和导出能力后再发布。不要将设备无效读数、缺值或未完成模块显示为正常结果。
+
+## 验证
+在仓库根目录执行 `node tests/regression.cjs`（测厚回归）与 `node --check workspace.js`（工作台语法）。

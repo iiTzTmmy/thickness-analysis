@@ -40,7 +40,7 @@ function tab(m){mode=m;document.querySelectorAll('.tabs button').forEach((b,i)=>
 $('legend').innerHTML=m?'<select id=which aria-label="图形批次">'+options(groups.map(g=>g.b))+'</select><span id=scale></span>':groups.map((g,i)=>'<span><i style="background:'+col(i)+'"></i>'+esc(g.b)+'</span>').join('')+'<span><b style="color:#ef7625">●</b> 异常点</span>'
 if(m){$('which').selectedIndex=gridIndex;$('which').onchange=()=>{gridIndex=$('which').selectedIndex;draw()}}
 draw()}
-function draw(exportScale=0){let W=cv.clientWidth,H=cv.clientHeight,d=typeof exportScale==='number'&&exportScale>0?exportScale:devicePixelRatio||1;cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='13px Microsoft YaHei, sans-serif';ctx.fillStyle='#60738e';hover=null;$('tip').hidden=true
+function draw(exportScale=0){let W=cv.clientWidth,H=cv.clientHeight,d=typeof exportScale==='number'&&exportScale>0?exportScale:devicePixelRatio||1;if(W<100||H<100)return;cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='13px Microsoft YaHei, sans-serif';ctx.fillStyle='#60738e';hover=null;$('tip').hidden=true
 let g=groups[gridIndex],L=78,R=W-18,T=30,B=H-32
 function line(x,y,X,Y,c='#e3eaf3'){ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke()}
 if(!mode){let showExcluded=$('showExcluded').checked;$('hint').textContent='横轴为采样点序号 · '+(showExcluded?'显示已剔除离群点':'仅按纳入统计的值缩放');let t=stat(all.filter(p=>showExcluded?!p.invalid:p.use).map(p=>p.v)),n=groups.reduce((m,g)=>Math.max(m,g.a.length),2);if(!t.n){ctx.fillText('没有可绘制的有效测点',10,60);return}
