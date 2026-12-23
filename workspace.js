@@ -10,6 +10,7 @@
     return m;
   });
   const paths={
+    dashboard:'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
     home:'M3 10 12 3l9 7v10H3zM9 20v-7h6v7',
     thickness:'M4 7h16M4 17h16M12 3v4m0 10v4M9 4l3 3 3-3m-6 16 3-3 3 3M5 11h14v2H5z',
     plane:'M3 16 9 8l12 4-6 8zM3 16l12 4M9 8l6 12M4 5h13M7 2v6',
@@ -24,7 +25,7 @@
   const nav=$('nav');nav.append(navLink('overview','工作台总览','home',false));
   for(const group of new Set(modules.map(m=>m.group))){nav.append(el('div','nav-group',group));for(const m of modules.filter(x=>x.group===group))nav.append(navLink(m.id,m.name,m.icon,m.status!=='ready'))}
   $('totalModules').textContent=modules.length;$('liveModules').textContent=modules.filter(m=>m.status==='ready').length;$('plannedModules').textContent=modules.filter(m=>m.status!=='ready').length;
-  const quick=modules.find(m=>m.status==='ready');$('quickStart').hidden=!quick;if(quick){$('quickStart').textContent='开始'+quick.name;$('quickStart').onclick=()=>location.hash=quick.id}
+  const quick=modules.find(m=>m.id==='thickness'&&m.status==='ready')||modules.find(m=>m.status==='ready');$('quickStart').hidden=!quick;if(quick){$('quickStart').textContent='开始'+quick.name;$('quickStart').onclick=()=>location.hash=quick.id}
   $('backOverview').onclick=()=>location.hash='overview';
   let filter='all';
   const filters=[['all','全部模块'],['ready','已上线'],['planned','待接入'],...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];

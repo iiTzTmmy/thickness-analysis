@@ -1,5 +1,6 @@
 /* 新模块只需在此注册，并将独立入口放到 modules/<id>/index.html。 */
 window.ANALYSIS_MODULES = Object.freeze([
+  {id:'data-dashboard', name:'测量数据看板', group:'数据管理', icon:'dashboard', tone:'blue', status:'ready', entry:'./modules/data-dashboard/index.html', description:'多组 CSV 数据导入、坐标表格编辑、最大值与最小值统计、误差范围、搜索与分组导出。', tags:['CSV','表格编辑','误差范围','撤销重做']},
   {id:'thickness', name:'测厚分析', group:'尺寸与形貌', icon:'thickness', tone:'blue', status:'ready', entry:'./modules/thickness/index.html', description:'厚度统计、重复测量对比、曲线、二维伪彩及三维表面图。', tags:['CSV/TXT','统计分析','测试报告']},
   {id:'flatness', name:'平面度分析', group:'尺寸与形貌', icon:'plane', tone:'teal', status:'planned', description:'基于 XYZ 高度数据拟合平面，分析平面度与点位偏差。', tags:['XYZ','拟合平面','偏差分布']},
   {id:'step', name:'段差分析', group:'尺寸与形貌', icon:'step', tone:'amber', status:'planned', description:'识别不同测量区域的高度变化，计算段差与区域均值。', tags:['高度差','区域分析']},

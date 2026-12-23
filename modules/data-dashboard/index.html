@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%234f68e8'/%3E%3Cpath%20d='M16%2017h12v12H16zm20%200h12v12H36zM16%2037h12v12H16zm20%200h12v12H36z'%20fill='white'/%3E%3C/svg%3E">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测量数据看板</title>
+<style>
+  :root{
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Courier New", monospace;
+
+    --ink: #151b2b;
+    --ink-2: #5c6579;
+    --ink-3: #8b93a7;
+    --line: #e8ecf4;
+    --line-strong: #d7dded;
+
+    --bg: #f6f8fc;
+    --bg-grad-1: #e6edff;
+    --bg-grad-2: #e4f7f3;
+
+    --surface: #ffffff;
+    --surface-2: #fafbfe;
+    --surface-3: #f3f5fa;
+    --row-hover: #f8faff;
+    --input-bg: #ffffff;
+
+    --accent: #4f6df5;
+    --accent-soft: #eef1fe;
+    --accent-hover: #3f5ce0;
+
+    --max: #e8544f;
+    --max-soft: #fdeeed;
+    --max-hover: #fce4e2;
+
+    --min: #1f9d8b;
+    --min-soft: #e8f7f4;
+    --min-hover: #dff3ef;
+
+    --range: #9b5de5;
+    --range-soft: #f5edfe;
+
+    --toast-bg: #151b2b;
+    --toast-ink: #ffffff;
+
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(21,27,43,.04), 0 14px 34px -14px rgba(21,27,43,.18);
+  }
+
+  [data-theme="dark"]{
+    --ink: #e8ecf5;
+    --ink-2: #a8b1c4;
+    --ink-3: #7d869c;
+    --line: #2a3142;
+    --line-strong: #3a4356;
+
+    --bg: #0f1420;
+    --bg-grad-1: #1a2340;
+    --bg-grad-2: #152a2a;
+
+    --surface: #1a2030;
+    --surface-2: #222a3d;
+    --surface-3: #2a3348;
+    --row-hover: #232b3e;
+    --input-bg: #222a3d;
+
+    --accent: #6b85ff;
+    --accent-soft: #26305a;
+    --accent-hover: #7d95ff;
+
+    --max: #ff7a70;
+    --max-soft: #3a2422;
+    --max-hover: #4a2a26;
+
+    --min: #4dd6bf;
+    --min-soft: #17332f;
+    --min-hover: #1f443d;
+
+    --range: #b78af5;
+    --range-soft: #2c2140;
+
+    --toast-bg: #e8ecf5;
+    --toast-ink: #151b2b;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 14px 34px -14px rgba(0,0,0,.55);
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin: 0;
+    padding: 44px 24px 90px;
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(1100px 560px at 8% -12%, var(--bg-grad-1) 0%, transparent 62%),
+      radial-gradient(900px 480px at 100% -5%, var(--bg-grad-2) 0%, transparent 58%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+    transition: background .3s ease, color .3s ease;
+  }
+
+  /* 放宽看板容器，给多列数据更多横向空间 */
+  .wrap{ max-width: min(1680px, 95vw); margin: 0 auto; }
+
+  /* ---------- 顶部标题 ---------- */
+  .hero{ margin-bottom: 22px; }
+  .hero-badge{
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    color: var(--accent); font-size: 12.5px; font-weight: 700;
+    letter-spacing: .08em; box-shadow: 0 4px 14px -6px rgba(79,109,245,.4);
+  }
+  .hero-badge::before{
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  h1{
+    margin: 16px 0 10px;
+    font-size: clamp(26px, 3.6vw, 38px);
+    letter-spacing: -.02em; line-height: 1.15;
+    background: linear-gradient(100deg, var(--ink) 0%, var(--accent) 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero-sub{ margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.7; }
+
+  /* ---------- 工具栏 ---------- */
+  .toolbar{ display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; align-items: center; }
+  .tool-btn{
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 9px 16px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--line);
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(21,27,43,.04);
+    transition: transform .18s ease, box-shadow .18s ease,
+                border-color .18s ease, color .18s ease, background .18s ease;
+  }
+  .tool-btn:hover:not(:disabled){
+    transform: translateY(-1px);
+    border-color: #c9d4ee; color: var(--accent);
+    box-shadow: 0 10px 22px -12px rgba(79,109,245,.55);
+  }
+  .tool-btn:active:not(:disabled){ transform: translateY(0); }
+  .tool-btn:disabled{
+    opacity: .4; cursor: not-allowed;
+  }
+  .tool-btn.primary{
+    background: var(--accent); color: #fff; border-color: var(--accent);
+    box-shadow: 0 8px 20px -10px rgba(79,109,245,.75);
+  }
+  .tool-btn.primary:hover:not(:disabled){ background: var(--accent-hover); color: #fff; }
+  .tool-btn.small{ padding: 7px 14px; font-size: 12px; border-radius: 10px; }
+  .tool-btn.icon-btn{ padding: 9px 11px; }
+  .tool-btn svg{ width: 16px; height: 16px; flex: none; }
+
+  /* 激活态按钮 */
+  .tool-btn.active{
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 4px 12px -6px rgba(79,109,245,.45);
+  }
+
+  .toolbar-sep{
+    width: 1px; height: 24px;
+    background: var(--line);
+    margin: 0 2px;
+  }
+
+  /* 搜索框 */
+  .search-wrap{
+    position: relative; flex: 1 1 240px; min-width: 200px;
+    display: flex; align-items: center;
+  }
+  .search-wrap > svg{
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 15px; height: 15px; color: var(--ink-3); pointer-events: none;
+  }
+  .search-wrap input{
+    width: 100%; padding: 9px 38px 9px 36px;
+    border-radius: 12px; border: 1px solid var(--line);
+    background: var(--input-bg); color: var(--ink);
+    font: inherit; font-size: 13px; outline: none;
+    transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  .search-wrap input::placeholder{ color: var(--ink-3); }
+  .search-wrap input:focus{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .search-clear{
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 24px; height: 24px; border-radius: 7px;
+    border: none; background: transparent; color: var(--ink-3);
+    font-size: 16px; line-height: 1; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    transition: background .15s, color .15s;
+  }
+  .search-clear:hover{ background: var(--surface-3); color: var(--ink); }
+  .search-clear.show{ display: flex; }
+
+  .toolbar-hint{
+    margin: 12px 0 0; font-size: 12px; color: var(--ink-3); line-height: 1.8;
+  }
+  .toolbar-hint kbd{
+    font-family: var(--mono); font-size: 11px;
+    padding: 1px 6px; border-radius: 5px;
+    background: var(--surface-3); color: var(--ink-2);
+    border: 1px solid var(--line);
+  }
+
+  .search-status{
+    margin: 10px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent);
+    display: none;
+  }
+  .search-status.show{ display: block; }
+
+  /* ---------- 概览统计 ---------- */
+  .stats{
+    display: grid; gap: 14px; margin: 16px 0 30px;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  }
+  .stat-box{
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px 18px; box-shadow: var(--shadow);
+    transition: transform .25s ease, box-shadow .25s ease, background .3s, border-color .3s;
+  }
+  .stat-box:hover{ transform: translateY(-3px); box-shadow: 0 18px 40px -16px rgba(21,27,43,.28); }
+  .stat-box .label{
+    font-size: 12px; font-weight: 600; letter-spacing: .05em; color: var(--ink-3);
+  }
+  .stat-box .value{
+    margin-top: 6px;
+    font-family: var(--mono); font-size: 25px; font-weight: 700;
+    letter-spacing: -.02em; color: var(--ink);
+  }
+
+  /* ---------- 数据卡片 ---------- */
+  .card{
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 22px 22px 24px; margin-bottom: 26px;
+    animation: rise .55s cubic-bezier(.22,.7,.3,1) both;
+    transition: background .3s, border-color .3s, box-shadow .25s ease;
+  }
+  .card:hover{
+    box-shadow: 0 1px 2px rgba(21,27,43,.04), 0 22px 48px -20px rgba(21,27,43,.24);
+  }
+  @keyframes rise{
+    from{ opacity: 0; transform: translateY(16px); }
+    to{ opacity: 1; transform: none; }
+  }
+  .card-head{
+    display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: flex-start; justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .card-title{ flex: 1 1 260px; min-width: 0; }
+  .title-line{
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 6px;
+  }
+  .card-collapse-btn{
+    flex: none;
+    width: 24px; height: 24px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--surface-2);
+    color: var(--ink-2); font-size: 12px; line-height: 1;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .card-collapse-btn:hover{ background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .card-title h2{ margin: 0; font-size: 18.5px; letter-spacing: -.01em; flex: 1; min-width: 0; }
+  .card-title .file{
+    margin: 0; display: flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-3);
+    word-break: break-all;
+  }
+  .file-icon{
+    flex: none; padding: 2px 7px; border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 10px; font-weight: 800; letter-spacing: .08em;
+  }
+  .card-head-right{
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .chips{ display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip{
+    display: inline-flex; align-items: center;
+    padding: 5px 12px; border-radius: 999px;
+    background: var(--surface-3); color: var(--ink-2);
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+    transition: background .3s, color .3s;
+  }
+  .chip.auto{ background: var(--accent-soft); color: var(--accent); }
+
+  /* 折叠状态 */
+  .card.collapsed .table-wrap,
+  .card.collapsed .card-foot{ display: none; }
+  .card.collapsed .card-head{ margin-bottom: 0; }
+
+  /* 卡片菜单 */
+  .card-menu-wrap{ position: relative; }
+  .card-menu-btn{
+    width: 32px; height: 32px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--surface);
+    color: var(--ink-2); font-size: 18px; line-height: 1;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .card-menu-btn:hover{ background: var(--surface-3); color: var(--accent); border-color: var(--line-strong); }
+  .card-menu{
+    position: absolute; right: 0; top: calc(100% + 6px);
+    min-width: 150px; padding: 6px; z-index: 30;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 13px; box-shadow: 0 18px 40px -16px rgba(21,27,43,.4);
+    display: none;
+  }
+  .card-menu-wrap.open .card-menu{ display: block; animation: rise .15s ease both; }
+  .card-menu button{
+    display: block; width: 100%; text-align: left;
+    padding: 8px 12px; border-radius: 8px; border: none;
+    background: transparent; color: var(--ink);
+    font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .card-menu button:hover{ background: var(--surface-3); }
+  .card-menu button.danger{ color: var(--max); }
+  .card-menu button.danger:hover{ background: var(--max-soft); }
+
+  /* 重命名输入 */
+  .rename-input{
+    font: inherit; font-size: 18.5px; font-weight: 700;
+    color: var(--ink); background: var(--input-bg);
+    border: none; outline: 2px solid var(--accent);
+    border-radius: 7px; padding: 2px 8px; width: 100%; max-width: 280px;
+  }
+
+  /* ---------- 表格 ---------- */
+  .table-wrap{
+    overflow-x: auto;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--surface); -webkit-overflow-scrolling: touch;
+    transition: background .3s, border-color .3s;
+  }
+  .table-wrap::-webkit-scrollbar{ height: 9px; }
+  .table-wrap::-webkit-scrollbar-thumb{ background: var(--line-strong); border-radius: 99px; }
+  .table-wrap::-webkit-scrollbar-track{ background: var(--surface-2); }
+
+  table{ border-collapse: separate; border-spacing: 0; width: 100%; min-width: 920px; }
+  thead th{
+    position: sticky; top: 0;
+    padding: 12px 10px; background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    font-size: 11.5px; font-weight: 700; letter-spacing: .06em;
+    color: var(--ink-3); text-align: right; white-space: nowrap;
+    transition: background .3s, color .3s, border-color .3s;
+  }
+  thead th.sortable{ cursor: pointer; user-select: none; }
+  thead th.sortable:hover{ color: var(--accent); }
+  thead th.sortable::after{
+    content: ""; display: inline-block; margin-left: 5px;
+    vertical-align: middle; opacity: .3;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid currentColor;
+    transition: opacity .15s, transform .15s;
+  }
+  thead th.sortable.asc::after{ opacity: 1; }
+  thead th.sortable.desc::after{ opacity: 1; transform: rotate(180deg); }
+
+  /* 自动计算标记 */
+  .auto-tag{
+    display: inline-block; margin-left: 4px;
+    padding: 1px 5px; border-radius: 4px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 9px; font-weight: 700; letter-spacing: .04em;
+    vertical-align: middle; line-height: 1.5;
+  }
+
+  tbody td{
+    padding: 11px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: right; white-space: nowrap;
+    font-family: var(--mono); font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    transition: background .15s ease, color .3s;
+  }
+  tbody tr:last-child td{ border-bottom: none; }
+  tbody tr:hover td{ background: var(--row-hover); }
+
+  /* 坐标列固定 */
+  thead th.coord, tbody td.coord{
+    position: sticky; left: 0; z-index: 2;
+    text-align: left; min-width: 118px;
+  }
+  thead th.coord{ background: var(--surface-2); z-index: 3; }
+  tbody td.coord{ background: var(--surface); }
+  tbody tr:hover td.coord{ background: var(--row-hover); }
+
+  .coord .cx, .coord .cy{
+    display: block; font-family: var(--mono);
+    font-size: 13px; color: var(--ink); font-weight: normal;
+  }
+  .coord .cy{ margin-top: 2px; }
+  .coord .cx::before, .coord .cy::before{
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    font-weight: 500; color: var(--ink-3); margin-right: 4px;
+  }
+  .coord .cx::before{ content: "X"; }
+  .coord .cy::before{ content: "Y"; }
+
+  /* 极值高亮 */
+  td.is-max{ color: var(--max); font-weight: 700; background: var(--max-soft); }
+  td.is-min{ color: var(--min); font-weight: 700; background: var(--min-soft); }
+  tbody tr:hover td.is-max{ background: var(--max-hover); }
+  tbody tr:hover td.is-min{ background: var(--min-hover); }
+
+  /* 统计列 */
+  td.stat{ font-weight: 700; }
+  td.stat-max{ color: var(--max); }
+  td.stat-min{ color: var(--min); }
+  td.stat-range{ color: var(--range); }
+
+  /* 无匹配行 */
+  td.no-match{
+    text-align: center; color: var(--ink-3);
+    font-family: inherit; font-size: 13px; font-weight: 500;
+    padding: 28px 20px;
+  }
+
+  /* 操作列固定右侧 */
+  thead th.th-actions, tbody td.row-actions{
+    width: 48px; min-width: 48px; text-align: center;
+    position: sticky; right: 0; z-index: 2;
+    background: var(--surface);
+  }
+  thead th.th-actions{ background: var(--surface-2); z-index: 3; }
+  tbody tr:hover td.row-actions{ background: var(--row-hover); }
+  thead th.th-actions::after{ content: none; }
+
+  .row-del{
+    border: none; background: transparent;
+    color: var(--ink-3); font-size: 17px; line-height: 1;
+    width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .row-del:hover{ background: var(--max-soft); color: var(--max); }
+
+  /* 可编辑单元格 */
+  tbody tr td.edit-cell:hover,
+  tbody tr td.edit-coord:hover{
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px rgba(79,109,245,.35);
+    cursor: text;
+  }
+  tbody tr td.is-max.edit-cell:hover{ background: var(--max-hover); }
+  tbody tr td.is-min.edit-cell:hover{ background: var(--min-hover); }
+
+  .cell-input{
+    width: 100%; box-sizing: border-box;
+    border: none; outline: 2px solid var(--accent);
+    border-radius: 5px; background: var(--input-bg);
+    font-family: var(--mono); font-size: 13px;
+    padding: 3px 5px; text-align: right;
+    color: var(--ink); font-weight: normal;
+  }
+  td.edit-coord .coord-input{ text-align: left; }
+  td.edit-coord .coord-input + .coord-input{ margin-top: 3px; }
+
+  /* 卡片底部 */
+  .card-foot{
+    margin-top: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .card-summary{
+    display: flex; flex-wrap: wrap; gap: 14px;
+    font-size: 12px; color: var(--ink-3); font-weight: 500;
+  }
+  .card-summary b{
+    color: var(--ink); font-family: var(--mono); font-weight: 700;
+    margin-left: 2px;
+  }
+  .card-summary .lbl{ margin-right: 4px; }
+
+  /* ---------- 空状态 ---------- */
+  .empty{
+    text-align: center; padding: 64px 20px;
+    color: var(--ink-3); font-size: 14px; line-height: 1.9;
+    background: var(--surface); border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    transition: background .3s, border-color .3s;
+  }
+  .empty-title{
+    font-size: 16px; font-weight: 700; color: var(--ink-2);
+    margin: 0 0 8px;
+  }
+  .empty-actions{
+    margin-top: 20px;
+    display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+    align-items: center;
+  }
+  .empty-hint{ font-size: 12px; color: var(--ink-3); }
+
+  /* ---------- 图例 ---------- */
+  .legend{
+    display: flex; flex-wrap: wrap; gap: 18px;
+    margin-top: 26px; padding: 14px 18px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 6px 20px -14px rgba(21,27,43,.5);
+    font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+    transition: background .3s, border-color .3s;
+  }
+  .legend span{ display: inline-flex; align-items: center; gap: 8px; }
+  .legend i{ width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .legend i.max{ background: var(--max); }
+  .legend i.min{ background: var(--min); }
+  .legend i.range{ background: var(--range); }
+  .legend i.auto{ background: var(--accent-soft); border: 1px solid var(--accent); }
+
+  /* ---------- 确认模态框 ---------- */
+  .modal-mask{
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 100; background: rgba(21,27,43,.42);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-mask.show{ display: flex; }
+  .modal{
+    background: var(--surface); border-radius: 16px;
+    width: 400px; max-width: 100%; padding: 24px;
+    box-shadow: 0 24px 60px -20px rgba(21,27,43,.5);
+    animation: rise .25s cubic-bezier(.22,.7,.3,1) both;
+  }
+  .modal h3{ margin: 0 0 8px; font-size: 17px; letter-spacing: -.01em; }
+  .modal p{ margin: 0 0 22px; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; }
+  .modal-actions{ display: flex; justify-content: flex-end; gap: 10px; }
+
+  /* ---------- Toast ---------- */
+  .toast{
+    position: fixed; left: 50%; bottom: 28px;
+    transform: translate(-50%, 20px);
+    background: var(--toast-bg); color: var(--toast-ink);
+    padding: 11px 20px; border-radius: 12px;
+    font-size: 13px; font-weight: 500;
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease;
+    z-index: 99; max-width: 80vw;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 14px 30px -10px rgba(21,27,43,.4);
+  }
+  .toast.show{ opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- 拖拽覆盖层 ---------- */
+  .drop-overlay{
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(79,109,245,.10);
+    backdrop-filter: blur(2px);
+    display: none; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .drop-overlay.show{ display: flex; }
+  .drop-card{
+    background: var(--surface); border: 2px dashed var(--accent);
+    border-radius: 20px; padding: 44px 64px;
+    text-align: center; color: var(--accent);
+    font-size: 15px; font-weight: 700;
+    box-shadow: 0 24px 60px -20px rgba(79,109,245,.5);
+  }
+  .drop-card svg{
+    width: 42px; height: 42px; margin-bottom: 12px;
+    stroke: var(--accent); fill: none; stroke-width: 1.6;
+  }
+
+  footer{
+    margin-top: 34px; text-align: center;
+    font-size: 12px; color: var(--ink-3);
+  }
+
+  /* ================= 一屏自适应模式 ================= */
+  #cards.fit-screen table{
+    width: 100%;
+    min-width: 0;
+  }
+  #cards.fit-screen .fit-compact table,
+  #cards.fit-screen .fit-dense table,
+  #cards.fit-screen .fit-ultra table{
+    table-layout: fixed;
+  }
+  #cards.fit-screen .fit-compact thead th,
+  #cards.fit-screen .fit-dense thead th,
+  #cards.fit-screen .fit-ultra thead th{
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #cards.fit-screen .fit-compact thead th.sortable::after,
+  #cards.fit-screen .fit-dense thead th.sortable::after,
+  #cards.fit-screen .fit-ultra thead th.sortable::after{
+    margin-left: 2px;
+    border-left-width: 3px;
+    border-right-width: 3px;
+    border-bottom-width: 4px;
+  }
+  #cards.fit-screen .fit-compact tbody td,
+  #cards.fit-screen .fit-dense tbody td,
+  #cards.fit-screen .fit-ultra tbody td{
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #cards.fit-screen .fit-compact .cell-input,
+  #cards.fit-screen .fit-dense .cell-input,
+  #cards.fit-screen .fit-ultra .cell-input{
+    font-size: inherit;
+    padding: 2px 3px;
+  }
+
+  /* 档位 1：7~12 个测量点 */
+  #cards.fit-screen .fit-compact thead th,
+  #cards.fit-screen .fit-compact tbody td{
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  #cards.fit-screen .fit-compact thead th.coord,
+  #cards.fit-screen .fit-compact tbody td.coord{
+    width: 96px; min-width: 0;
+  }
+  #cards.fit-screen .fit-compact .coord .cx,
+  #cards.fit-screen .fit-compact .coord .cy{ font-size: 12px; }
+  #cards.fit-screen .fit-compact thead th[data-sort-key="max"],
+  #cards.fit-screen .fit-compact thead th[data-sort-key="min"],
+  #cards.fit-screen .fit-compact thead th[data-sort-key="range"],
+  #cards.fit-screen .fit-compact tbody td.stat{
+    width: 64px; min-width: 0;
+  }
+  #cards.fit-screen .fit-compact thead th.th-actions,
+  #cards.fit-screen .fit-compact tbody td.row-actions{
+    width: 34px; min-width: 0;
+  }
+
+  /* 档位 2：13~18 个测量点 */
+  #cards.fit-screen .fit-dense thead th,
+  #cards.fit-screen .fit-dense tbody td{
+    padding: 6px 3px;
+    font-size: 11.5px;
+  }
+  #cards.fit-screen .fit-dense thead th{ font-size: 11px; }
+  #cards.fit-screen .fit-dense thead th.coord,
+  #cards.fit-screen .fit-dense tbody td.coord{
+    width: 84px; min-width: 0;
+  }
+  #cards.fit-screen .fit-dense .coord .cx,
+  #cards.fit-screen .fit-dense .coord .cy{ font-size: 11px; }
+  #cards.fit-screen .fit-dense thead th[data-sort-key="max"],
+  #cards.fit-screen .fit-dense thead th[data-sort-key="min"],
+  #cards.fit-screen .fit-dense thead th[data-sort-key="range"],
+  #cards.fit-screen .fit-dense tbody td.stat{
+    width: 54px; min-width: 0;
+  }
+  #cards.fit-screen .fit-dense thead th.th-actions,
+  #cards.fit-screen .fit-dense tbody td.row-actions{
+    width: 28px; min-width: 0;
+  }
+  #cards.fit-screen .fit-dense .row-del{
+    width: 22px; height: 22px; font-size: 15px;
+  }
+
+  /* 档位 3：19~24 个测量点 */
+  #cards.fit-screen .fit-ultra thead th,
+  #cards.fit-screen .fit-ultra tbody td{
+    padding: 5px 2px;
+    font-size: 10.5px;
+  }
+  #cards.fit-screen .fit-ultra thead th{ font-size: 10.5px; }
+  #cards.fit-screen .fit-ultra thead th.coord,
+  #cards.fit-screen .fit-ultra tbody td.coord{
+    width: 76px; min-width: 0;
+  }
+  #cards.fit-screen .fit-ultra .coord .cx,
+  #cards.fit-screen .fit-ultra .coord .cy{ font-size: 10.5px; }
+  #cards.fit-screen .fit-ultra thead th[data-sort-key="max"],
+  #cards.fit-screen .fit-ultra thead th[data-sort-key="min"],
+  #cards.fit-screen .fit-ultra thead th[data-sort-key="range"],
+  #cards.fit-screen .fit-ultra tbody td.stat{
+    width: 46px; min-width: 0;
+  }
+  #cards.fit-screen .fit-ultra thead th.th-actions,
+  #cards.fit-screen .fit-ultra tbody td.row-actions{
+    width: 24px; min-width: 0;
+  }
+  #cards.fit-screen .fit-ultra .row-del{
+    width: 20px; height: 20px; font-size: 14px;
+  }
+
+  /* 档位 4：超过 24 个测量点时表头竖排 */
+  #cards.fit-screen .fit-vertical thead th:not(.coord):not(.th-actions){
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    white-space: nowrap;
+    height: 102px;
+    padding: 8px 2px;
+    vertical-align: bottom;
+    text-align: center;
+    word-break: normal;
+  }
+  #cards.fit-screen .fit-vertical thead th.sortable::after{
+    margin-left: 0;
+    margin-top: 4px;
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  @media (max-width: 640px){
+    body{ padding: 28px 14px 60px; }
+    .card{ padding: 16px 14px 18px; }
+    .stat-box .value{ font-size: 21px; }
+    .card-menu{ min-width: 130px; }
+    .drop-card{ padding: 32px 36px; }
+    .toolbar-sep{ display: none; }
+  }
+  /* 工作台内嵌模式：仅调整容器留白，独立打开保留原看板布局。 */
+  .embedded body { padding: 12px 12px 30px; }
+  .embedded .wrap { max-width: 100%; }
+  .embedded .hero { margin-bottom: 12px; }
+  .embedded .hero h1 { font-size: clamp(23px,3vw,30px); margin-top: 10px; }
+  .embedded .toolbar { margin-top: 15px; }
+  @media(max-width:620px){ .embedded body { padding: 10px 7px 24px; } .embedded .toolbar { gap: 7px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="hero-badge">GRID DATA VIEWER</div>
+    <h1>测量数据看板</h1>
+    <p class="hero-sub">
+      每个坐标行含多个测量点 · 自动统计
+      <strong>最大值</strong> / <strong>最小值</strong> / <strong>误差范围</strong> · 数据仅在当前页面暂存，离开前请导出
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <button class="tool-btn primary" id="btn-open">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+      打开 CSV
+    </button>
+    <button class="tool-btn" id="btn-export">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+      导出全部
+    </button>
+    <button class="tool-btn" id="btn-export-view" title="导出当前视图（筛选/排序后）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v4H3z"></path><path d="M3 10h18v4H3z"></path><path d="M3 17h10v4H3z"></path><path d="m17 17 4 4-4 4" transform="translate(0 -4)"></path></svg>
+      导出视图
+    </button>
+
+    <button class="tool-btn active" id="btn-fit" title="一屏自适应显示（自动收紧列宽，减少左右拖动）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+      一屏显示
+    </button>
+
+    <div class="toolbar-sep"></div>
+
+    <button class="tool-btn icon-btn" id="btn-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-15-6.7L3 13"></path></svg>
+    </button>
+    <button class="tool-btn icon-btn" id="btn-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"></path><path d="M3 17a9 9 0 0 1 15-6.7L21 13"></path></svg>
+    </button>
+
+    <button class="tool-btn" id="btn-clear">清空全部</button>
+
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      <input type="search" id="search-input" placeholder="搜索 X / Y / 数值 / 数据组名…" autocomplete="off">
+      <button class="search-clear" id="search-clear" type="button" title="清除搜索" aria-label="清除搜索">×</button>
+    </div>
+
+    <button class="tool-btn icon-btn" id="btn-theme" title="切换主题 (D)" aria-label="切换主题">
+      <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+      <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+    </button>
+  </div>
+
+  <p class="toolbar-hint">
+    双击单元格编辑 · <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> 横向切换 · <kbd>Enter</kbd>/<kbd>Shift</kbd>+<kbd>Enter</kbd> 纵向切换 ·
+    点击表头排序 · 点击 <kbd>▾</kbd> 折叠数据组 · 拖拽 CSV 到页面导入 ·
+    <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销 · <kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 搜索
+  </p>
+
+  <p class="search-status" id="search-status"></p>
+
+  <div class="stats" id="stats"></div>
+  <main id="cards"></main>
+
+  <div class="legend">
+    <span><i class="max"></i>最大值</span>
+    <span><i class="min"></i>最小值</span>
+    <span><i class="range"></i>误差范围</span>
+    <span><i class="auto"></i>自动计算</span>
+  </div>
+
+  <footer>数据来源：本地 CSV 文件 · 页面自动生成，数值与原始数据一致</footer>
+</div>
+
+<!-- 确认模态框 -->
+<div class="modal-mask" id="modal-mask">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 id="modal-title">确认操作</h3>
+    <p id="modal-text">确定要执行此操作吗？</p>
+    <div class="modal-actions">
+      <button class="tool-btn" id="modal-cancel">取消</button>
+      <button class="tool-btn primary" id="modal-ok">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 拖拽覆盖层 -->
+<div class="drop-overlay" id="drop-overlay">
+  <div class="drop-card">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="17 8 12 3 7 8"></polyline>
+      <line x1="12" y1="3" x2="12" y2="15"></line>
+    </svg>
+    <div>释放以导入 CSV 文件</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="file-input" accept=".csv,text/csv" multiple hidden>
+
+<script>
+"use strict";
+if (window.parent !== window) document.documentElement.classList.add("embedded");
+const $ = id => document.getElementById(id);
+
+/* ================= 主题 ================= */
+function initTheme(){
+  let t = localStorage.getItem("griddata-theme");
+  if (!t){
+    t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  document.documentElement.dataset.theme = t;
+}
+function toggleTheme(){
+  const cur = document.documentElement.dataset.theme;
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("griddata-theme", next);
+  toast(next === "dark" ? "已切换到深色主题" : "已切换到浅色主题");
+}
+initTheme();
+
+/* ================= 状态 ================= */
+const state = {
+  datasets: [],
+  search: "",
+  fitScreen: true,
+  undoStack: [],
+  redoStack: []
+};
+window.addEventListener("beforeunload", e => { if (state.datasets.length) { e.preventDefault(); e.returnValue = ""; } });
+
+
+/* ================= 工具 ================= */
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+));
+const isNum = s => s !== "" && s != null && !isNaN(Number(s));
+const fmtNum = (v, d = 3) => {
+  const n = Number(v);
+  return isNaN(n) ? "" : n.toFixed(d);
+};
+const stripExt = name => String(name).replace(/\.[^.\\/]+$/, "");
+
+function maxDecimals(vals){
+  let d = 0;
+  for (const v of vals){
+    const m = String(v).match(/\.(\d+)$/);
+    if (m) d = Math.max(d, m[1].length);
+  }
+  return d;
+}
+
+function debounce(fn, ms){
+  let t = null;
+  return function(...args){
+    clearTimeout(t);
+    t = setTimeout(() => fn.apply(this, args), ms);
+  };
+}
+
+/* ================= 文件读取（UTF-8 / GBK） ================= */
+function readFileWithEncoding(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const buffer = e.target.result;
+      let text = new TextDecoder("utf-8").decode(buffer);
+      if (text.includes("\uFFFD")){
+        try {
+          const gbk = new TextDecoder("gbk").decode(buffer);
+          if (!gbk.includes("\uFFFD")) text = gbk;
+        } catch (err){ /* 浏览器不支持 gbk 时保持 utf-8 */ }
+      }
+      resolve(text);
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/* ================= CSV 解析 ================= */
+function detectDelimiter(text){
+  const clean = String(text).replace(/^\uFEFF/, "");
+  const firstLine = clean.split(/\r?\n/).find(l => l.trim() !== "") || "";
+  const counts = {
+    ",": (firstLine.match(/,/g) || []).length,
+    ";": (firstLine.match(/;/g) || []).length,
+    "\t": (firstLine.match(/\t/g) || []).length
+  };
+  let best = ",", max = -1;
+  for (const [d, c] of Object.entries(counts)){
+    if (c > max){ max = c; best = d; }
+  }
+  return max > 0 ? best : ",";
+}
+
+function parseCsv(text, delim = ","){
+  text = String(text).replace(/^\uFEFF/, "");
+  const rows = [];
+  let cur = [], field = "", inQ = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (inQ){
+      if (ch === '"'){
+        if (text[i + 1] === '"'){ field += '"'; i++; }
+        else inQ = false;
+      } else field += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === delim){ cur.push(field); field = ""; }
+      else if (ch === "\n"){ cur.push(field); rows.push(cur); cur = []; field = ""; }
+      else if (ch !== "\r") field += ch;
+    }
+  }
+  if (field.length || cur.length){ cur.push(field); rows.push(cur); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ""));
+}
+
+/* ================= 数据集解析 ================= */
+function parseDataset(name, text, source){
+  const delim = detectDelimiter(text);
+  const raw = parseCsv(text, delim);
+  if (raw.length < 2) throw new Error("数据不足（至少需要表头和一行数据）");
+  const header = raw[0].map(h => String(h).trim());
+
+  let xi = header.findIndex(h => /^x(\b|$|\(|（|\[|【|:：\s)/i.test(h) || /^x$/i.test(h));
+  let yi = header.findIndex(h => /^y(\b|$|\(|（|\[|【|:：\s)/i.test(h) || /^y$/i.test(h));
+  if (xi < 0) xi = 0;
+  if (yi < 0 || yi === xi) yi = xi === 0 ? 1 : 0;
+
+  const mi = header.findIndex(h => /最大值|最大|^max/i.test(h));
+  const ni = header.findIndex(h => /最小值|最小|^min/i.test(h));
+  const ri = header.findIndex(h => /误差范围|误差|极差|^range/i.test(h));
+  const skip = new Set([xi, yi, mi, ni, ri].filter(i => i >= 0));
+
+  const pointIdx = [];
+  for (let i = 0; i < header.length; i++){
+    if (skip.has(i)) continue;
+    if (raw.slice(1).some(r => isNum(String(r[i] ?? "").trim()))) pointIdx.push(i);
+  }
+
+  const points = pointIdx.map((idx, k) => header[idx] || ("#" + (k + 1)));
+  const rows = [];
+
+  for (const r of raw.slice(1)){
+    const cell = i => (i >= 0 && i < r.length) ? String(r[i]).trim() : "";
+    rows.push({
+      x: cell(xi),
+      y: cell(yi),
+      vals: pointIdx.map(i => cell(i)),
+      max: mi >= 0 ? cell(mi) : "",
+      min: ni >= 0 ? cell(ni) : "",
+      range: ri >= 0 ? cell(ri) : ""
+    });
+  }
+
+  const decimals = maxDecimals(rows.flatMap(r => r.vals));
+
+  for (const row of rows){
+    const nums = row.vals
+      .filter(v => v !== "" && isNum(v))
+      .map(Number);
+    if (!isNum(row.max)){
+      row.max = nums.length ? Math.max(...nums).toFixed(decimals) : "";
+    }
+    if (!isNum(row.min)){
+      row.min = nums.length ? Math.min(...nums).toFixed(decimals) : "";
+    }
+    if (!isNum(row.range) && isNum(row.max) && isNum(row.min)){
+      row.range = (Number(row.max) - Number(row.min)).toFixed(decimals);
+    }
+  }
+
+  return {
+    name, source: source || "",
+    points, rows, decimals,
+    autoMax: mi < 0,
+    autoMin: ni < 0,
+    autoRange: ri < 0,
+    _sortBy: null,
+    _collapsed: false
+  };
+}
+
+/* ================= 历史 / 撤销 / 重做 ================= */
+function pushHistory(){
+  state.undoStack.push(JSON.stringify(state.datasets));
+  if (state.undoStack.length > 50) state.undoStack.shift();
+  state.redoStack = [];
+  updateUndoRedoButtons();
+}
+
+function updateUndoRedoButtons(){
+  const u = $("btn-undo"), r = $("btn-redo");
+  if (u) u.disabled = !state.undoStack.length;
+  if (r) r.disabled = !state.redoStack.length;
+}
+
+function undo(){
+  commitEditing();
+  if (!state.undoStack.length){ toast("没有可撤销的操作"); return; }
+  state.redoStack.push(JSON.stringify(state.datasets));
+  state.datasets = JSON.parse(state.undoStack.pop());
+  closeAllMenus();
+  renderAll();
+  toast("已撤销");
+}
+
+function redo(){
+  commitEditing();
+  if (!state.redoStack.length){ toast("没有可重做的操作"); return; }
+  state.undoStack.push(JSON.stringify(state.datasets));
+  state.datasets = JSON.parse(state.redoStack.pop());
+  closeAllMenus();
+  renderAll();
+  toast("已重做");
+}
+
+/* ================= 编辑 ================= */
+let editing = null;
+
+function commitEditing(){
+  if (!editing) return;
+  if (editing.type === "coord") commitCoordEdit();
+  else commitCellEdit();
+}
+
+function cancelEditing(){
+  if (!editing) return;
+  const ed = editing;
+  editing = null;
+  if (ed.type === "coord") ed.td.innerHTML = ed.html;
+  else ed.td.textContent = ed.original;
+}
+
+function enterCoordEdit(td, dsIndex, rowIndex){
+  if (editing) commitEditing();
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  const row = ds.rows[rowIndex];
+  if (!row) return;
+
+  const html = td.innerHTML;
+  td.innerHTML = "";
+
+  const xin = document.createElement("input");
+  xin.type = "text"; xin.className = "cell-input coord-input";
+  xin.value = row.x; xin.placeholder = "X";
+
+  const yin = document.createElement("input");
+  yin.type = "text"; yin.className = "cell-input coord-input";
+  yin.value = row.y; yin.placeholder = "Y";
+
+  td.appendChild(xin);
+  td.appendChild(yin);
+
+  editing = { type: "coord", td, dsIndex, rowIndex, html, xin, yin };
+  xin.focus(); xin.select();
+
+  const keyHandler = e => {
+    if (e.key === "Enter"){ e.preventDefault(); commitCoordEdit(); }
+    else if (e.key === "Escape"){ e.preventDefault(); cancelEditing(); }
+  };
+  xin.addEventListener("keydown", keyHandler);
+  yin.addEventListener("keydown", keyHandler);
+
+  const blurHandler = () => {
+    setTimeout(() => {
+      if (!editing || editing.type !== "coord" || editing.td !== td) return;
+      if (document.activeElement === xin || document.activeElement === yin) return;
+      commitCoordEdit();
+    }, 120);
+  };
+  xin.addEventListener("blur", blurHandler);
+  yin.addEventListener("blur", blurHandler);
+}
+
+function commitCoordEdit(){
+  if (!editing || editing.type !== "coord") return;
+  const { td, dsIndex, rowIndex, xin, yin } = editing;
+  const row = state.datasets[dsIndex].rows[rowIndex];
+  const nx = xin.value.trim(), ny = yin.value.trim();
+  editing = null;
+
+  if (row.x === nx && row.y === ny){
+    td.innerHTML =
+      `<span class="cx">${escapeHtml(row.x)}</span>` +
+      `<span class="cy">${escapeHtml(row.y)}</span>`;
+    return;
+  }
+
+  pushHistory();
+  row.x = nx; row.y = ny;
+  rerenderRow(dsIndex, rowIndex);
+}
+
+/* -------- 单元格导航 -------- */
+function getNextCell(dsIndex, rowIndex, field, direction){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return null;
+  const sorted = filterAndSortRows(ds).map(x => x.ri);
+  const pos = sorted.indexOf(rowIndex);
+  if (pos < 0) return null;
+  const vi = Number(field.slice(1));
+  const nPts = ds.points.length;
+
+  if (direction === "next"){
+    if (vi + 1 < nPts) return { dsIndex, rowIndex, field: "v" + (vi + 1) };
+    if (pos + 1 < sorted.length) return { dsIndex, rowIndex: sorted[pos + 1], field: "v0" };
+    return null;
+  }
+  if (direction === "prev"){
+    if (vi - 1 >= 0) return { dsIndex, rowIndex, field: "v" + (vi - 1) };
+    if (pos - 1 >= 0) return { dsIndex, rowIndex: sorted[pos - 1], field: "v" + (nPts - 1) };
+    return null;
+  }
+  if (direction === "down"){
+    if (pos + 1 < sorted.length) return { dsIndex, rowIndex: sorted[pos + 1], field: "v" + vi };
+    return null;
+  }
+  if (direction === "up"){
+    if (pos - 1 >= 0) return { dsIndex, rowIndex: sorted[pos - 1], field: "v" + vi };
+    return null;
+  }
+  return null;
+}
+
+function focusCell(target){
+  if (!target) return;
+  const tr = document.querySelector(
+    `.card[data-ds="${target.dsIndex}"] tbody tr[data-ri="${target.rowIndex}"]`
+  );
+  if (!tr) return;
+  const td = tr.querySelector(`td[data-field="${target.field}"]`);
+  if (!td) return;
+  td.scrollIntoView({ block: "nearest", inline: "nearest" });
+  enterEdit(td, target.dsIndex, target.rowIndex, target.field);
+}
+
+function enterEdit(td, dsIndex, rowIndex, field){
+  if (editing) commitEditing();
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  const row = ds.rows[rowIndex];
+  if (!row) return;
+
+  const idx = Number(field.slice(1));
+  const original = row.vals[idx] ?? "";
+
+  td.textContent = "";
+  const input = document.createElement("input");
+  input.type = "text"; input.className = "cell-input";
+  input.value = original;
+  td.appendChild(input);
+  input.focus(); input.select();
+
+  editing = { type: "cell", td, dsIndex, rowIndex, field, original, input };
+
+  input.addEventListener("keydown", e => {
+    if (e.key === "Tab"){
+      e.preventDefault();
+      const dir = e.shiftKey ? "prev" : "next";
+      const target = getNextCell(dsIndex, rowIndex, field, dir);
+      commitCellEdit(target);
+    } else if (e.key === "Enter"){
+      e.preventDefault();
+      const dir = e.shiftKey ? "up" : "down";
+      const target = getNextCell(dsIndex, rowIndex, field, dir);
+      commitCellEdit(target);
+    } else if (e.key === "Escape"){
+      e.preventDefault();
+      cancelEditing();
+    }
+  });
+  input.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (editing && editing.type === "cell" && editing.input === input)
+        commitCellEdit();
+    }, 120);
+  });
+}
+
+function commitCellEdit(target){
+  if (!editing || editing.type !== "cell") return;
+  const { td, dsIndex, rowIndex, field, input } = editing;
+  const value = input.value.trim();
+
+  if (value !== "" && isNaN(Number(value))){
+    toast("请输入有效的数字");
+    input.focus();
+    input.select();
+    return;
+  }
+
+  const ds = state.datasets[dsIndex];
+  const row = ds.rows[rowIndex];
+  const idx = Number(field.slice(1));
+
+  if (row.vals[idx] === value){
+    editing = null;
+    td.textContent = value;
+    if (target) setTimeout(() => focusCell(target), 0);
+    return;
+  }
+
+  pushHistory();
+  editing = null;
+  row.vals[idx] = value;
+  recalcRow(row, ds.decimals);
+  rerenderRow(dsIndex, rowIndex);
+  renderStats();
+  if (target) setTimeout(() => focusCell(target), 0);
+}
+
+function recalcRow(row, dsDecimals){
+  const nums = row.vals
+    .filter(v => v !== "" && !isNaN(Number(v)))
+    .map(Number);
+  if (!nums.length){
+    row.max = ""; row.min = ""; row.range = "";
+    return;
+  }
+  const d = Math.max(dsDecimals, maxDecimals(row.vals));
+  const mx = Math.max(...nums);
+  const mn = Math.min(...nums);
+  row.max = mx.toFixed(d);
+  row.min = mn.toFixed(d);
+  row.range = (mx - mn).toFixed(d);
+}
+
+/* ================= 搜索 / 排序 ================= */
+function matchesSearch(ds, row){
+  const q = state.search.trim().toLowerCase();
+  if (!q) return true;
+  const parts = [ds.name, row.x, row.y, ...row.vals, row.max, row.min, row.range];
+  return parts.some(p => String(p ?? "").toLowerCase().includes(q));
+}
+
+function filterAndSortRows(ds){
+  const q = state.search.trim().toLowerCase();
+  let items = ds.rows.map((row, ri) => ({ row, ri }));
+  if (q) items = items.filter(({ row }) => matchesSearch(ds, row));
+
+  const sb = ds._sortBy;
+  if (sb && sb.key){
+    const key = sb.key, dir = sb.dir;
+    const getVal = r => {
+      if (key === "x" || key === "y") return r[key];
+      if (key === "max" || key === "min" || key === "range") return r[key];
+      if (key.startsWith("v")) return r.vals[Number(key.slice(1))];
+      return "";
+    };
+    items.sort((a, b) => {
+      const va = getVal(a.row), vb = getVal(b.row);
+      const ea = va === "" || va == null;
+      const eb = vb === "" || vb == null;
+      if (ea && eb) return 0;
+      if (ea) return 1;
+      if (eb) return -1;
+      const na = Number(va), nb = Number(vb);
+      const aNum = !isNaN(na), bNum = !isNaN(nb);
+      if (aNum && bNum) return (na - nb) * dir;
+      if (aNum) return -1;
+      if (bNum) return 1;
+      return String(va).localeCompare(String(vb), "zh") * dir;
+    });
+  }
+  return items;
+}
+
+/* ================= 渲染 ================= */
+function renderStats(){
+  const totalRows = state.datasets.reduce((s, d) => s + d.rows.length, 0);
+  const totalPts  = state.datasets.reduce(
+    (s, d) => s + d.rows.reduce((a, r) => a + r.vals.length, 0), 0);
+
+  const ranges = state.datasets
+    .flatMap(d => d.rows.map(r => r.range))
+    .filter(v => v !== "" && v != null && !isNaN(Number(v)))
+    .map(Number);
+  const maxRange = ranges.length ? Math.max(...ranges) : null;
+
+  const decimals = state.datasets.reduce(
+    (m, d) => Math.max(m, d.decimals || 0), 0);
+
+  const items = [
+    { label: "数据组",       value: state.datasets.length },
+    { label: "坐标行",       value: totalRows },
+    { label: "测量点总数",   value: totalPts },
+    { label: "最大误差范围", value: maxRange === null ? "—" : fmtNum(maxRange, decimals) },
+  ];
+
+  $("stats").innerHTML = items.map(it => `
+    <div class="stat-box">
+      <div class="label">${it.label}</div>
+      <div class="value">${it.value}</div>
+    </div>
+  `).join("");
+}
+
+function buildRowCells(ds, dsIndex, ri){
+  const r = ds.rows[ri];
+  const nums = r.vals.map(v => {
+    if (v === "" || v == null) return null;
+    const n = Number(v);
+    return isNaN(n) ? null : n;
+  });
+  const valid = nums.filter(n => n !== null);
+  const mx = valid.length ? Math.max(...valid) : null;
+  const mn = valid.length ? Math.min(...valid) : null;
+  const allSame = mx !== null && mx === mn;
+
+  const cells = r.vals.map((v, vi) => {
+    const n = nums[vi];
+    let cls = "edit-cell";
+    if (n !== null && !allSame){
+      if (n === mx) cls += " is-max";
+      else if (n === mn) cls += " is-min";
+    }
+    return `<td class="${cls}" title="${escapeHtml(v)}" data-ds="${dsIndex}" data-row="${ri}" data-field="v${vi}">${escapeHtml(v)}</td>`;
+  }).join("");
+
+  return `<td class="coord edit-coord" title="X: ${escapeHtml(r.x)} / Y: ${escapeHtml(r.y)}" data-ds="${dsIndex}" data-row="${ri}">
+      <span class="cx">${escapeHtml(r.x)}</span>
+      <span class="cy">${escapeHtml(r.y)}</span>
+    </td>
+    ${cells}
+    <td class="stat stat-max" title="${escapeHtml(r.max)}" data-col="max">${escapeHtml(r.max)}</td>
+    <td class="stat stat-min" title="${escapeHtml(r.min)}" data-col="min">${escapeHtml(r.min)}</td>
+    <td class="stat stat-range" title="${escapeHtml(r.range)}" data-col="range">${escapeHtml(r.range)}</td>
+    <td class="row-actions">
+      <button class="row-del" type="button" data-ds="${dsIndex}" data-row="${ri}" title="删除此行">×</button>
+    </td>`;
+}
+
+function rerenderRow(dsIndex, ri){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  const tr = document.querySelector(
+    `.card[data-ds="${dsIndex}"] tbody tr[data-ri="${ri}"]`
+  );
+  if (!tr) return;
+  tr.innerHTML = buildRowCells(ds, dsIndex, ri);
+}
+
+function buildCardSummary(ds){
+  const ranges = ds.rows
+    .map(r => Number(r.range))
+    .filter(n => !isNaN(n) && r0NotNaN(n));
+  function r0NotNaN(n){ return !isNaN(n); }
+  if (!ranges.length) return "";
+  const d = ds.decimals;
+  const avg = ranges.reduce((a, b) => a + b, 0) / ranges.length;
+  const mx = Math.max(...ranges);
+  const mn = Math.min(...ranges);
+  return `<div class="card-summary">
+    <span><span class="lbl">误差范围 · 平均</span><b>${fmtNum(avg, d)}</b></span>
+    <span><span class="lbl">最大</span><b>${fmtNum(mx, d)}</b></span>
+    <span><span class="lbl">最小</span><b>${fmtNum(mn, d)}</b></span>
+  </div>`;
+}
+
+function renderCard(ds, dsIndex){
+  const sb = ds._sortBy;
+  const thSort = (key, extra = "") => {
+    let cls = "sortable";
+    if (extra) cls += " " + extra;
+    if (sb && sb.key === key) cls += sb.dir === 1 ? " asc" : " desc";
+    return `class="${cls}" data-sort-key="${key}"`;
+  };
+
+  /* 根据测量点数量计算一屏自适应档位 */
+  const nPts = ds.points.length;
+  let fitClass = "";
+  if (state.fitScreen){
+    if (nPts > 24) fitClass = " fit-ultra fit-vertical";
+    else if (nPts > 18) fitClass = " fit-ultra";
+    else if (nPts > 12) fitClass = " fit-dense";
+    else if (nPts > 6) fitClass = " fit-compact";
+    else fitClass = " fit-normal";
+  }
+  const fitChip = (state.fitScreen && nPts > 6)
+    ? `<span class="chip auto">一屏适配</span>`
+    : "";
+
+  const headCells = ds.points.map((p, i) =>
+    `<th ${thSort("v" + i)}>${escapeHtml(p)}</th>`
+  ).join("");
+
+  const autoMaxTag   = ds.autoMax   ? `<span class="auto-tag">自动</span>` : "";
+  const autoMinTag   = ds.autoMin   ? `<span class="auto-tag">自动</span>` : "";
+  const autoRangeTag = ds.autoRange ? `<span class="auto-tag">自动</span>` : "";
+
+  const items = filterAndSortRows(ds);
+  let bodyRows;
+  if (!items.length){
+    const colspan = 1 + ds.points.length + 4;
+    const msg = state.search.trim() ? "无匹配行" : "暂无数据行";
+    bodyRows = `<tr><td class="no-match" colspan="${colspan}">${msg}</td></tr>`;
+  } else {
+    bodyRows = items.map(({ ri }) =>
+      `<tr data-ri="${ri}">${buildRowCells(ds, dsIndex, ri)}</tr>`
+    ).join("");
+  }
+
+  const source = ds.source || (ds.name && ds.name.startsWith("手动") ? "手动创建" : "本地 CSV 文件");
+  const autoChips = [];
+  if (ds.autoMax || ds.autoMin || ds.autoRange){
+    autoChips.push(`<span class="chip auto">已自动补全统计参数</span>`);
+  }
+
+  const collapsed = ds._collapsed ? " collapsed" : "";
+  const collapseIcon = ds._collapsed ? "▸" : "▾";
+
+  return `<section class="card${collapsed}${fitClass}" data-ds="${dsIndex}" data-pts="${nPts}">
+    <div class="card-head">
+      <div class="card-title">
+        <div class="title-line">
+          <button class="card-collapse-btn" type="button" data-ds="${dsIndex}" title="折叠 / 展开">${collapseIcon}</button>
+          <h2>${escapeHtml(ds.name)}</h2>
+        </div>
+        <p class="file"><span class="file-icon">CSV</span>${escapeHtml(source)}</p>
+      </div>
+      <div class="card-head-right">
+        <div class="chips">
+          <span class="chip">${ds.rows.length} 坐标行</span>
+          <span class="chip">${ds.points.length} 点 / 行</span>
+          ${fitChip}
+          ${autoChips.join("")}
+        </div>
+        <div class="card-menu-wrap">
+          <button class="card-menu-btn" type="button" data-ds="${dsIndex}" aria-label="更多操作" title="更多操作">⋯</button>
+          <div class="card-menu" data-ds="${dsIndex}">
+            <button type="button" data-action="rename">重命名</button>
+            <button type="button" data-action="export">导出此组</button>
+            <button type="button" data-action="delete" class="danger">删除此组</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th ${thSort("x", "coord")}>坐标 X / Y</th>
+            ${headCells}
+            <th ${thSort("max")}>最大值${autoMaxTag}</th>
+            <th ${thSort("min")}>最小值${autoMinTag}</th>
+            <th ${thSort("range")}>误差范围${autoRangeTag}</th>
+            <th class="th-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    </div>
+
+    <div class="card-foot">
+      <button class="tool-btn small add-row" data-ds="${dsIndex}">＋ 添加坐标行</button>
+      ${buildCardSummary(ds)}
+    </div>
+  </section>`;
+}
+
+function updateSearchStatus(){
+  const el = $("search-status");
+  const q = state.search.trim();
+  if (!q){
+    el.textContent = "";
+    el.classList.remove("show");
+    return;
+  }
+  const total = state.datasets.reduce((s, d) => s + d.rows.length, 0);
+  const matched = state.datasets.reduce(
+    (s, d) => s + d.rows.filter(r => matchesSearch(d, r)).length, 0);
+  el.textContent = `搜索 “${q}” · 匹配 ${matched} 行 / 共 ${total} 行`;
+  el.classList.add("show");
+}
+
+function renderCards(){
+  editing = null;
+  const main = $("cards");
+  main.classList.toggle("fit-screen", !!state.fitScreen);
+  const fitBtn = $("btn-fit");
+  if (fitBtn) fitBtn.classList.toggle("active", !!state.fitScreen);
+
+  if (!state.datasets.length){
+    main.innerHTML = `<div class="empty">
+      <p class="empty-title">暂无数据</p>
+      <p style="margin: 0;">可以打开 CSV 文件，或手动创建空白数据组开始录入</p>
+      <div class="empty-actions">
+        <button class="tool-btn primary" id="btn-new-dataset">＋ 手动创建数据组</button>
+        <span class="empty-hint">或将 CSV 文件拖拽到页面任意位置</span>
+      </div>
+    </div>`;
+    const btn = $("btn-new-dataset");
+    if (btn) btn.addEventListener("click", createEmptyDataset);
+    updateSearchStatus();
+    return;
+  }
+  main.innerHTML = state.datasets.map((d, i) => renderCard(d, i)).join("");
+  Array.from(main.querySelectorAll(".card")).forEach((el, i) => {
+    el.style.animationDelay = (i * 0.06) + "s";
+  });
+  updateSearchStatus();
+}
+
+function renderAll(){
+  editing = null;
+  renderStats();
+  renderCards();
+  updateUndoRedoButtons();
+}
+
+/* ================= 折叠 ================= */
+function toggleCollapse(dsIndex){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  ds._collapsed = !ds._collapsed;
+  const card = document.querySelector(`.card[data-ds="${dsIndex}"]`);
+  if (!card) return;
+  card.classList.toggle("collapsed", !!ds._collapsed);
+  const btn = card.querySelector(".card-collapse-btn");
+  if (btn) btn.textContent = ds._collapsed ? "▸" : "▾";
+}
+
+/* ================= 数据操作 ================= */
+function uniqueName(base){
+  const names = new Set(state.datasets.map(d => d.name));
+  if (!names.has(base)) return base;
+  let i = 2;
+  while (names.has(`${base} (${i})`)) i++;
+  return `${base} (${i})`;
+}
+
+function addFromText(name, text, source){
+  try {
+    const ds = parseDataset(stripExt(name), text, source);
+    ds.name = uniqueName(ds.name);
+    state.datasets.push(ds);
+    return true;
+  } catch (err){
+    toast("解析失败：" + err.message);
+    return false;
+  }
+}
+
+function createEmptyDataset(){
+  pushHistory();
+  const ds = {
+    name: uniqueName("手动数据"),
+    source: "",
+    points: ["#1", "#2", "#3"],
+    rows: [{ x: "", y: "", vals: ["", "", ""], max: "", min: "", range: "" }],
+    decimals: 3,
+    autoMax: true,
+    autoMin: true,
+    autoRange: true,
+    _sortBy: null,
+    _collapsed: false
+  };
+  state.datasets.push(ds);
+  renderAll();
+  const lastIdx = state.datasets.length - 1;
+  setTimeout(() => {
+    const tr = document.querySelector(`.card[data-ds="${lastIdx}"] tbody tr[data-ri="0"]`);
+    if (!tr) return;
+    const td = tr.querySelector("td.edit-coord");
+    if (td) enterCoordEdit(td, lastIdx, 0);
+  }, 50);
+  toast("已创建空白数据组");
+}
+
+async function handleFiles(fileList){
+  const files = Array.from(fileList || []).filter(
+    f => /\.csv$/i.test(f.name) || f.type === "text/csv"
+  );
+  if (!files.length){ toast("请选择 CSV 文件"); return; }
+
+  pushHistory();
+  let ok = 0;
+  for (const f of files){
+    const text = await readFileWithEncoding(f);
+    if (addFromText(f.name, text, f.name)) ok++;
+  }
+  if (ok){
+    renderAll();
+    toast(`已载入 ${ok} 个文件`);
+  } else {
+    state.undoStack.pop();
+    updateUndoRedoButtons();
+  }
+}
+
+async function deleteRow(dsIndex, rowIndex){
+  const ds = state.datasets[dsIndex];
+  if (!ds || !ds.rows[rowIndex]) return;
+  const ok = await askConfirm(
+    `确定要删除「${ds.name}」中的这行数据吗？`,
+    "删除"
+  );
+  if (!ok) return;
+  pushHistory();
+  editing = null;
+  ds.rows.splice(rowIndex, 1);
+  renderAll();
+  toast("已删除 1 行");
+}
+
+function addRow(dsIndex){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  pushHistory();
+  editing = null;
+  const newRow = {
+    x: "", y: "",
+    vals: ds.points.map(() => ""),
+    max: "", min: "", range: ""
+  };
+  ds.rows.push(newRow);
+  renderAll();
+
+  if (ds._collapsed){
+    ds._collapsed = false;
+    const card = document.querySelector(`.card[data-ds="${dsIndex}"]`);
+    if (card) card.classList.remove("collapsed");
+  }
+  const newRi = ds.rows.length - 1;
+  setTimeout(() => {
+    const tr = document.querySelector(
+      `.card[data-ds="${dsIndex}"] tbody tr[data-ri="${newRi}"]`
+    );
+    if (!tr) return;
+    tr.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const td = tr.querySelector("td.edit-coord");
+    if (td) enterCoordEdit(td, dsIndex, newRi);
+  }, 50);
+}
+
+async function deleteDataset(dsIndex){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  const ok = await askConfirm(
+    `确定要删除整个数据组「${ds.name}」吗？该组共 ${ds.rows.length} 行数据。`,
+    "删除数据组"
+  );
+  if (!ok) return;
+  pushHistory();
+  state.datasets.splice(dsIndex, 1);
+  renderAll();
+  toast("已删除数据组");
+}
+
+function enterRename(dsIndex){
+  const card = document.querySelector(`.card[data-ds="${dsIndex}"]`);
+  if (!card) return;
+  const h2 = card.querySelector(".card-title h2");
+  if (!h2) return;
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+
+  const old = ds.name;
+  h2.textContent = "";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "rename-input";
+  input.value = old;
+  h2.appendChild(input);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    if (commit){
+      const v = input.value.trim();
+      if (v && v !== old){
+        pushHistory();
+        state.datasets[dsIndex].name = uniqueName(v);
+      }
+    }
+    renderCards();
+  };
+
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter"){ e.preventDefault(); finish(true); }
+    else if (e.key === "Escape"){ e.preventDefault(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+/* ================= 导出 ================= */
+function buildExportCsv(datasets, onlyView){
+  datasets = datasets || state.datasets;
+  if (!datasets.length) return "";
+  const maxPts = Math.max(...datasets.map(d => d.points.length));
+  const esc = v => {
+    v = v == null ? "" : String(v);
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  };
+  const lines = [];
+  const header = ["数据组", "X", "Y"];
+  for (let i = 0; i < maxPts; i++) header.push("点" + (i + 1));
+  header.push("最大值", "最小值", "误差范围");
+  lines.push(header.map(esc).join(","));
+
+  for (const d of datasets){
+    let rows = d.rows;
+    if (onlyView){
+      rows = filterAndSortRows(d).map(({ ri }) => d.rows[ri]);
+    }
+    for (const r of rows){
+      const vals = r.vals.slice();
+      while (vals.length < maxPts) vals.push("");
+      lines.push(
+        [d.name, r.x, r.y].concat(vals, [r.max, r.min, r.range])
+          .map(esc).join(",")
+      );
+    }
+  }
+  return lines.join("\r\n");
+}
+
+async function downloadCsv(content, filename){
+  if (hasBackend()){
+    try {
+      const res = await window.pywebview.api.save_file(filename, content);
+      if (!res) return;
+      if (typeof res === "string" && res.indexOf("ERR:") === 0)
+        toast("保存失败：" + res.slice(4));
+      else toast("已保存到 " + res);
+    } catch (e){
+      toast("保存失败：" + e);
+    }
+    return;
+  }
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" });
+  // 与统一工作台协同：父页面发起下载，独立打开时走原浏览器下载流程。
+  if (window.parent !== window) {
+    try {
+      if (typeof window.parent.saveWorkspaceFile === "function") {
+        window.parent.saveWorkspaceFile(blob, filename);
+        toast("已下载 " + filename);
+        return;
+      }
+    } catch (_) { /* 外部嵌入或父下载不可用时使用原流程 */ }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("已下载 " + filename);
+}
+
+async function exportAll(){
+  if (!state.datasets.length){ toast("当前没有可导出的数据"); return; }
+  await downloadCsv(buildExportCsv(), "测量数据汇总.csv");
+}
+
+async function exportView(){
+  if (!state.datasets.length){ toast("当前没有可导出的数据"); return; }
+  const content = buildExportCsv(null, true);
+  if (!content){ toast("当前视图没有可导出的行"); return; }
+  const suffix = state.search.trim() ? "_筛选" : "";
+  await downloadCsv(content, "测量数据_当前视图" + suffix + ".csv");
+}
+
+async function exportDataset(dsIndex){
+  const ds = state.datasets[dsIndex];
+  if (!ds) return;
+  const name = (ds.name || "数据组").replace(/[\\/:*?"<>|]/g, "_");
+  await downloadCsv(buildExportCsv([ds]), name + ".csv");
+}
+
+/* ================= Toast / 确认框 ================= */
+let toastTimer = null;
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+let confirmResolve = null;
+function askConfirm(text, okLabel){
+  return new Promise(resolve => {
+    confirmResolve = resolve;
+    $("modal-text").textContent = text;
+    $("modal-ok").textContent = okLabel || "确认";
+    $("modal-mask").classList.add("show");
+    $("modal-ok").focus();
+  });
+}
+function closeConfirm(result){
+  $("modal-mask").classList.remove("show");
+  if (confirmResolve){
+    const r = confirmResolve;
+    confirmResolve = null;
+    r(result);
+  }
+}
+$("modal-ok").addEventListener("click", () => closeConfirm(true));
+$("modal-cancel").addEventListener("click", () => closeConfirm(false));
+$("modal-mask").addEventListener("click", e => {
+  if (e.target === $("modal-mask")) closeConfirm(false);
+});
+
+/* ================= 后端兼容 ================= */
+function hasBackend(){
+  return !!(window.pywebview && window.pywebview.api);
+}
+
+/* ================= 打开 / 清空 ================= */
+async function openFiles(){
+  if (hasBackend()){
+    try {
+      const files = await window.pywebview.api.open_files();
+      if (!files || !files.length) return;
+      pushHistory();
+      let ok = 0;
+      for (const f of files){
+        if (f.error){ toast("读取失败：" + f.error); continue; }
+        if (addFromText(f.name, f.text, f.path)) ok++;
+      }
+      if (ok){ renderAll(); toast(`已载入 ${ok} 个文件`); }
+      else { state.undoStack.pop(); updateUndoRedoButtons(); }
+    } catch (e){
+      toast("打开失败：" + e);
+    }
+    return;
+  }
+  $("file-input").value = "";
+  $("file-input").click();
+}
+
+async function clearAll(){
+  if (!state.datasets.length){ toast("当前没有数据"); return; }
+  const ok = await askConfirm(
+    "确定要清空所有已加载的数据吗？此操作可撤销。",
+    "确认清空"
+  );
+  if (!ok) return;
+  pushHistory();
+  state.datasets = [];
+  renderAll();
+  toast("已清空全部数据");
+}
+
+/* ================= 卡片菜单统一关闭 ================= */
+function closeAllMenus(){
+  document.querySelectorAll(".card-menu-wrap.open")
+    .forEach(el => el.classList.remove("open"));
+}
+
+/* ================= 事件绑定 ================= */
+$("btn-open").addEventListener("click", openFiles);
+$("btn-export").addEventListener("click", exportAll);
+$("btn-export-view").addEventListener("click", exportView);
+$("btn-undo").addEventListener("click", undo);
+$("btn-redo").addEventListener("click", redo);
+$("btn-clear").addEventListener("click", clearAll);
+$("btn-theme").addEventListener("click", toggleTheme);
+
+/* 一屏显示开关 */
+$("btn-fit").addEventListener("click", () => {
+  commitEditing();
+  state.fitScreen = !state.fitScreen;
+  $("btn-fit").classList.toggle("active", state.fitScreen);
+  renderCards();
+  toast(state.fitScreen ? "已开启一屏自适应显示" : "已切换为普通可滚动视图");
+});
+
+$("file-input").addEventListener("change", e => {
+  handleFiles(e.target.files).then(() => { e.target.value = ""; });
+});
+
+/* 搜索 */
+const searchInput = $("search-input");
+const searchClear = $("search-clear");
+
+const applySearch = debounce(v => {
+  commitEditing();
+  state.search = v;
+  renderCards();
+}, 140);
+
+searchInput.addEventListener("input", e => {
+  searchClear.classList.toggle("show", !!e.target.value);
+  applySearch(e.target.value);
+});
+searchInput.addEventListener("keydown", e => {
+  if (e.key === "Escape"){
+    e.preventDefault();
+    searchInput.value = "";
+    searchClear.classList.remove("show");
+    applySearch("");
+  }
+});
+searchClear.addEventListener("click", () => {
+  searchInput.value = "";
+  searchClear.classList.remove("show");
+  applySearch("");
+  searchInput.focus();
+});
+
+/* 卡片区域事件委托 */
+$("cards").addEventListener("dblclick", e => {
+  const coord = e.target.closest("td.edit-coord");
+  if (coord){
+    enterCoordEdit(coord, Number(coord.dataset.ds), Number(coord.dataset.row));
+    return;
+  }
+  const cell = e.target.closest("td.edit-cell");
+  if (cell){
+    enterEdit(cell, Number(cell.dataset.ds),
+              Number(cell.dataset.row), cell.dataset.field);
+  }
+});
+
+$("cards").addEventListener("click", e => {
+  const collapseBtn = e.target.closest(".card-collapse-btn");
+  if (collapseBtn){
+    e.stopPropagation();
+    toggleCollapse(Number(collapseBtn.dataset.ds));
+    return;
+  }
+
+  const th = e.target.closest("th[data-sort-key]");
+  if (th){
+    const card = th.closest(".card");
+    const dsIndex = Number(card.dataset.ds);
+    const ds = state.datasets[dsIndex];
+    if (!ds) return;
+    const key = th.dataset.sortKey;
+    if (!ds._sortBy || ds._sortBy.key !== key){
+      ds._sortBy = { key, dir: 1 };
+    } else {
+      ds._sortBy.dir *= -1;
+    }
+    renderCards();
+    return;
+  }
+
+  const menuBtn = e.target.closest(".card-menu-btn");
+  if (menuBtn){
+    e.stopPropagation();
+    const wrap = menuBtn.parentElement;
+    const wasOpen = wrap.classList.contains("open");
+    closeAllMenus();
+    if (!wasOpen) wrap.classList.add("open");
+    return;
+  }
+
+  const menuItem = e.target.closest(".card-menu button");
+  if (menuItem){
+    const action = menuItem.dataset.action;
+    const dsIndex = Number(menuItem.closest(".card-menu").dataset.ds);
+    closeAllMenus();
+    if (action === "rename") enterRename(dsIndex);
+    else if (action === "export") exportDataset(dsIndex);
+    else if (action === "delete") deleteDataset(dsIndex);
+    return;
+  }
+
+  const del = e.target.closest(".row-del");
+  if (del){
+    e.stopPropagation();
+    deleteRow(Number(del.dataset.ds), Number(del.dataset.row));
+    return;
+  }
+
+  const add = e.target.closest(".add-row");
+  if (add){
+    addRow(Number(add.dataset.ds));
+  }
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".card-menu-wrap")) closeAllMenus();
+});
+
+/* ================= 拖拽导入 ================= */
+const dropOverlay = $("drop-overlay");
+let dragDepth = 0;
+
+function hasFiles(e){
+  const dt = e.dataTransfer;
+  if (!dt) return false;
+  if (dt.types){
+    for (const t of dt.types){
+      if (t === "Files") return true;
+    }
+  }
+  return false;
+}
+
+document.addEventListener("dragenter", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  dropOverlay.classList.add("show");
+});
+document.addEventListener("dragover", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+});
+document.addEventListener("dragleave", e => {
+  if (!hasFiles(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropOverlay.classList.remove("show");
+});
+document.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  dropOverlay.classList.remove("show");
+  if (e.dataTransfer.files && e.dataTransfer.files.length){
+    handleFiles(e.dataTransfer.files);
+  }
+});
+
+/* ================= 键盘快捷键 ================= */
+document.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+
+  if ($("modal-mask").classList.contains("show")){
+    if (e.key === "Escape") closeConfirm(false);
+    if (e.key === "Enter") closeConfirm(true);
+    return;
+  }
+
+  if (mod && (e.key === "o" || e.key === "O")){
+    e.preventDefault(); openFiles(); return;
+  }
+  if (mod && (e.key === "e" || e.key === "E")){
+    e.preventDefault(); exportAll(); return;
+  }
+  if (mod && !e.shiftKey && (e.key === "z" || e.key === "Z")){
+    e.preventDefault(); undo(); return;
+  }
+  if (mod && (e.shiftKey && (e.key === "z" || e.key === "Z"))){
+    e.preventDefault(); redo(); return;
+  }
+  if (mod && (e.key === "y" || e.key === "Y")){
+    e.preventDefault(); redo(); return;
+  }
+  if (mod && (e.key === "f" || e.key === "F")){
+    e.preventDefault(); searchInput.focus(); searchInput.select(); return;
+  }
+
+  if (e.key === "Escape"){
+    if (editing){ e.preventDefault(); cancelEditing(); return; }
+    closeAllMenus();
+  }
+
+  if (!mod && (e.key === "d" || e.key === "D")){
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+    toggleTheme();
+  }
+});
+
+/* ================= 启动 ================= */
+renderAll();
+</script>
+</body>
+</html>
