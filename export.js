@@ -1,4 +1,4 @@
-function report(){modal('导出分析报告','<p>导出当前样品、通道与批次。Excel 包含参数、统计和全部测点明细，HTML 包含统计摘要、测试结论、当前图形和批次对比，可离线查看、打印或保存为 PDF。</p><div class=row><button onclick="saveReport(true)">导出 Excel 工作簿</button><button onclick="saveReport(false)">导出 HTML 报告</button></div>')}
+function report(){modal('导出分析报告','<p>导出当前样品、通道与批次。Excel 包含参数、统计和全部测点明细，HTML 包含统计摘要、测试结论、当前图形和批次对比，可离线查看并直接导出 PDF。</p><div class=row><button onclick="saveReport(true)">导出 Excel 工作簿</button><button onclick="saveReport(false)">导出 HTML 报告</button></div>')}
 function saveReport(excel){let info=[['测厚测试报告',new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
 if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
 for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
@@ -39,6 +39,16 @@ function htmlReport(info){
     draw()
     image=cv.toDataURL('image/png')
   }finally{cv.style.cssText=oldStyle;draw()}
+  const pdfData={
+    date:'生成时间  '+info[0][1],source:info[1][1],fields:badges,metrics:metrics.map(m=>m.slice(0,2)),
+    counts:'总测点 '+total(all.length)+'     纳入统计 '+total(used)+'     已剔除 '+total(all.length-used)+'     最小值 '+f(range.min)+' μm     最大值 '+f(range.max)+' μm',
+    summary:$('result').textContent,title,hint,headers,settings,note:'标准差采用样本标准差。重复性按纳入统计的测点计算，动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
+    legend:[...groups.map((g,i)=>[g.b,col(i)]),['异常点','#ef7625']],
+    map:mode?[groups[gridIndex].b,f(groups[gridIndex].t.min),f(groups[gridIndex].t.max)]:null,
+    rows:groups.length>1?[...rows,['合并统计',used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]]]:rows,
+    combined:groups.length>1
+  }
+  const serialized=JSON.stringify(pdfData).replaceAll('<','\\u003c')
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${sample} · 测厚测试报告</title>
@@ -83,20 +93,6 @@ tbody .sum>*{font-weight:700;background:#edf4ff;color:#154d9f}
 footer{margin-top:17px;font-size:13px}
 @media(max-width:980px){.metrics{grid-template-columns:repeat(3,1fr)}article{padding:24px}.info{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:620px){main{padding:14px 10px}article{padding:18px 14px}h1{font-size:23px}.metrics,.params{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics>div{padding:10px}.summary{padding:12px}.summary p{font-size:15px}button{padding:9px 12px}.counts{gap:6px 12px}.brand{font-size:15px}}
-@page{size:A4 portrait;margin:12mm}
-@media print{
-*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{background:white;font-size:10pt}main,article{padding:0;margin:0;max-width:none;box-shadow:none;border:0}
-nav{border-bottom:2px solid #2465ef;padding-bottom:6px;margin-bottom:8px}button{display:none}
-h1{font-size:18pt}h2{font-size:12pt}dt,time,.muted,figcaption,.legend,.counts,footer,.params dd{font-size:9pt}
-.info{grid-template-columns:repeat(4,1fr);margin:9px 0;padding-bottom:8px}.metrics{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-.metrics>div{padding:6px}.metrics dd{font-size:12pt}.metrics svg{display:none}small{font-size:8pt}
-.summary{padding:8px 12px}.counts{padding:7px 0}.summary p{line-height:1.5}
-figure,section{margin-top:12px}.plot,.scroll{overflow:visible;padding:0;border:none}.legend,.scroll{margin:6px 0}
-img{min-width:0;width:100%}table{font-size:8.5pt}td,th{padding:5px 4px}th:first-child{min-width:68px;max-width:130px}
-.params{grid-template-columns:repeat(3,1fr);gap:5px 12px;margin:6px 0}.note{padding-top:5px}
-figure,.summary,.metrics,tr,.params,section:last-child{break-inside:avoid}header,.split,h2{break-after:avoid}thead{display:table-header-group}
-}
 </style></head><body><main>
 <nav><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <title>测厚分析台 · 对射测厚</title>
@@ -111,7 +107,7 @@ figure,.summary,.metrics,tr,.params,section:last-child{break-inside:avoid}header
   <path stroke="#a7faff" stroke-width="4" d="M32 23v18"/>
   <rect x="8" y="28" width="48" height="8" rx="4" fill="#62f0ff"/>
   <circle cx="32" cy="32" r="4" fill="white"/>
-</svg>测厚分析台</div><button onclick="window.print()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v8H6z"/></svg>打印 / 保存为 PDF</button></nav>
+</svg>测厚分析台</div><button id="exportPdf" type="button">导出 PDF</button></nav>
 <article>
 <header><div class="key"><h1>测厚测试报告</h1><span class="tag">${esc(info[1][1])}</span></div><time>生成时间　${esc(info[0][1])}</time></header>
 <dl class="info">${fields(badges)}</dl>
@@ -125,5 +121,167 @@ ${!mode&&!valid.length?'<p>没有有效测点。</p>':''}<div class="plot"><img 
 <div class="scroll"><table><thead><tr>${headers.map(n=>'<th scope="col">'+esc(n)+'</th>').join('')}</tr></thead><tbody>${body}${combined}</tbody></table></div></section>
 <section><h2>分析参数与计算说明</h2><dl class="params">${fields(settings)}</dl>
 <p class="muted note">标准差采用样本标准差。重复性按纳入统计的测点计算，动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。</p></section>
-</article><footer><span>测厚分析台 · ${sample}</span><span>离线报告 · 图表为导出时的快照</span></footer></main></body></html>`
+</article><footer><span>测厚分析台 · ${sample}</span><span>离线报告 · 图表为导出时的快照</span></footer></main>
+<script>
+${buildPdf.toString()}
+${downloadPdf.toString()}
+document.getElementById('exportPdf').onclick=()=>downloadPdf(${serialized})
+</script></body></html>`
+}
+
+// Self-contained PDF renderer embedded in each offline report.
+function buildPdf(data,chart,canvas){
+  const W=1000,H=1414,scale=2,navy='#162d49',blue='#205ed5',muted='#4e637c'
+  canvas.width=W*scale;canvas.height=H*scale
+  const c=canvas.getContext('2d'),pages=[]
+  c.scale(scale,scale)
+  const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
+  function font(size,bold){c.font=(bold?'600 ':'400 ')+size+'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'}
+  function text(t,x,y,size=18,color=navy,bold=false,width=900,align='left'){
+    font(size,bold);c.textAlign=align;c.fillStyle=color;c.fillText(String(t),x,y,width)
+  }
+  function lines(s,width,size){
+    font(size,false)
+    let result=[],line=''
+    for(const ch of String(s)){
+      if(ch==='\n'||(line&&c.measureText(line+ch).width>width)){
+        result.push(line);line=''
+      }
+      if(ch!=='\n')line+=ch
+    }
+    result.push(line);return result
+  }
+  let y=0
+  function start(){
+    rect(0,0,W,H,'white');rect(46,44,908,5,blue)
+    text('测厚分析台',46,82,21,blue,true)
+    text(data.date,954,82,17,muted,false,550,'right')
+    y=102
+    if(pages.length){text('测厚测试报告（续）',46,124,24,navy,true);text(data.fields[0][1],954,124,18,muted,false,580,'right');y=150}
+  }
+  function finish(){
+    rect(46,1353,908,1,'#cfdbe9')
+    text(data.source+'  ·  '+data.fields[0][1],46,1380,16,muted,false,740)
+    text('第 '+(pages.length+1)+' 页',954,1380,16,muted,false,150,'right')
+    const bytes=atob(canvas.toDataURL('image/jpeg',.95).split(',')[1])
+    pages.push(Uint8Array.from(bytes,b=>b.charCodeAt(0)))
+  }
+  function ensure(space){if(y+space<=1338)return false;finish();start();return true}
+  function heading(title,extra=''){
+    rect(46,y+3,5,23,blue);text(title,63,y+23,22,navy,true)
+    if(extra)text(extra,954,y+22,16,muted,false,525,'right')
+    y+=36
+  }
+  function fields(a,n){
+    const w=908/n
+    for(let i=0;i<a.length;i+=n){
+      const row=a.slice(i,i+n).map(([k,v])=>[k,lines(v,w-16,18)])
+      const height=Math.max(...row.map(([,v])=>v.length))
+      let off=0
+      while(off<height){
+        ensure(64)
+        let count=Math.min(height-off,Math.floor((1338-y-36)/25))
+        row.forEach(([k,v],j)=>{
+          text(k,46+j*w,y+16,16,muted)
+          v.slice(off,off+count).forEach((s,h)=>text(s,46+j*w,y+42+h*25,18,navy,false,w-8))
+        })
+        y+=36+count*25;off+=count
+      }
+    }
+  }
+  start()
+  text('测厚测试报告',46,y+23,34,navy,true);text(data.source,954,y+21,18,blue,true,290,'right');y+=42
+  fields(data.fields,4)
+  data.metrics.forEach(([k,v],i)=>{
+    let x=46+i*153
+    rect(x,y,143,79,'#f1f6fe')
+    text(k,x+10,y+27,16,muted)
+    text(v+(i===5?' 个':' μm'),x+10,y+60,21,navy,true,123)
+  })
+  y+=103;text(data.counts,46,y,17,muted,false,906);y+=14
+  const notes=lines(data.summary,862,18)
+  ensure(72+notes.length*26)
+  rect(46,y,908,58+notes.length*26,'#edf5ff');rect(46,y,5,58+notes.length*26,blue)
+  text('测试结论',65,y+29,19,blue,true);y+=57
+  notes.forEach(s=>{text(s,65,y);y+=26});y+=13
+  ensure(440)
+  heading(data.title,'厚度单位  μm')
+  if(data.map){
+    let t=data.map
+    let label=lines('显示批次  '+t[0],530,16)
+    for(const s of label){ensure(26);text(s,46,y+16,16,muted);y+=24}
+    const grad=c.createLinearGradient(715,0,859,0)
+    ;['blue','cyan','lime','yellow','red'].forEach((v,i)=>grad.addColorStop(i/4,v))
+    rect(715,y-21,144,12,grad);text(t[1],706,y-9,16,navy,false,86,'right');text(t[2],870,y-9,16,navy,false,84)
+  }else{
+    let x=46
+    for(const [name,color] of data.legend){
+      for(const s of lines(name,858,16)){
+        font(16,false);let w=c.measureText(s).width+55
+        if(x+w>965&&x>46){x=46;y+=26}
+        ensure(26);rect(x,y+8,18,5,color);text(s,x+25,y+16,16,muted);x+=w
+      }
+    }
+    y+=26
+  }
+  if(ensure(355))heading(data.title,'厚度单位  μm')
+  c.drawImage(chart,46,y,908,302);y+=321;text(data.hint,46,y,16,muted);y+=15
+  function tableHead(){
+    heading('重复测量对比','厚度与偏差单位  μm')
+    rect(46,y,908,36,'#eef3fa')
+    data.headers.forEach((s,i)=>text(s,i?238+i*100:56,y+24,16,muted,true,95,i?'right':'left'))
+    y+=36
+  }
+  ensure(116);tableHead()
+  data.rows.forEach((r,i)=>{
+    const names=lines(r[0],161,16),sum=i===data.rows.length-1&&data.combined
+    let off=0
+    while(off<names.length){
+      if(ensure(Math.min(14+names.length*22,1020)))tableHead()
+      let count=Math.min(names.length-off,Math.floor((1338-y-14)/22)),h=14+count*22
+      if(sum||i%2)rect(46,y,908,h,sum?'#e6f0ff':'#f7f9fd')
+      if(!sum)rect(56,y+15,14,4,data.legend[i][1])
+      names.slice(off,off+count).forEach((s,j)=>text(s,78,y+24+j*22,16,sum?blue:navy,sum,160))
+      if(!off)r.slice(1).forEach((s,j)=>text(s,338+j*100,y+24,17,sum?blue:navy,sum,93,'right'))
+      y+=h;off+=count;rect(46,y-1,908,1,'#dce5f0')
+    }
+  })
+  y+=13;const desc=lines(data.note,902,16)
+  ensure(170+desc.length*23);heading('分析参数与计算说明');fields(data.settings,3)
+  desc.forEach(s=>{ensure(25);text(s,46,y+17,16,muted);y+=23})
+  finish()
+  const chunks=[],offsets=[0],enc=new TextEncoder()
+  let length=0
+  function write(value){const a=typeof value==='string'?enc.encode(value):value;chunks.push(a);length+=a.length}
+  function obj(n,s){offsets[n]=length;write(n+' 0 obj\n'+s+'\n')}
+  write('%PDF-1.4\n%âãÏÓ\n')
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>\nendobj')
+  obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>\nendobj')
+  pages.forEach((bytes,i)=>{
+    const n=3+i*3,cmd='q 595.28 0 0 841.89 0 0 cm /Picture Do Q\n'
+    obj(n,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Picture '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>\nendobj')
+    obj(n+1,'<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream')
+    write(bytes);write('\nendstream\nendobj\n')
+    obj(n+2,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream\nendobj')
+  })
+  const xref=length
+  write('xref\n0 '+offsets.length+'\n0000000000 65535 f \n')
+  offsets.slice(1).forEach(n=>write(String(n).padStart(10,'0')+' 00000 n \n'))
+  write('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
+  return new Blob(chunks,{type:'application/pdf'})
+}
+async function downloadPdf(data){
+  const btn=document.querySelector('#exportPdf')
+  btn.disabled=true;btn.textContent='正在生成…'
+  try{
+    const chart=document.querySelector('.plot img')
+    await chart.decode()
+    const pdf=buildPdf(data,chart,document.createElement('canvas'))
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(pdf)
+    a.download=data.fields[0][1].replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+' · 测厚测试报告.pdf'
+    document.body.appendChild(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  }catch(e){alert('PDF 生成失败，请用最新版 Edge 或 Chrome 打开完整报告后重试。')}
+  finally{btn.disabled=false;btn.textContent='导出 PDF'}
 }
