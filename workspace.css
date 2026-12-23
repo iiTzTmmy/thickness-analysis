@@ -28,3 +28,27 @@ body.expanded #moduleView .module-frame:not([hidden]){height:calc(100dvh - 116px
 #focusMode{white-space:nowrap}
 @media(max-width:720px){#openTabs{padding:6px 10px}.topbar .crumb{min-width:0}.crumb #currentCrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#focusMode{padding:5px 8px;font-size:13px}.top-right{flex-shrink:0}}
 @media(max-width:440px){.crumb .chevron,#currentCrumb{display:none}}
+
+/* 导航折叠：左侧宽度归零，右侧容器自适应扩展；工作区 iframe 保持原实例。 */
+.topbar-start{display:flex;align-items:center;gap:12px;min-width:0}
+.topbar-start .crumb{min-width:0}
+.sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:white;color:#536680;font-size:13px;white-space:nowrap;line-height:1.3}
+.sidebar-toggle:hover{background:#edf3ff;border-color:#bfd2f1;color:#1e5ee1}
+.sidebar-toggle svg{width:20px;height:20px;flex:none}
+.sidebar-toggle[aria-expanded="false"]{color:#1e5ee1;border-color:#bed2f8;background:#eef4ff}
+.sidebar-toggle[aria-expanded="false"] .sidebar-arrow{transform:rotate(180deg);transform-origin:15px 12px}
+.sidebar{min-width:0;overflow-x:hidden}
+body.nav-collapsed:not(.expanded) main{width:100%;max-width:none}
+@media(min-width:721px){
+  .shell{grid-template-columns:var(--sidebar-width,246px) minmax(0,1fr);transition:grid-template-columns .2s ease}
+  body.nav-collapsed .shell{grid-template-columns:0px minmax(0,1fr)}
+  body.nav-collapsed .sidebar{visibility:hidden;padding:0;border:0;overflow:hidden}
+  body.expanded .shell{grid-template-columns:minmax(0,1fr);transition:none}
+}
+@media(min-width:721px) and (max-width:1000px){.shell{--sidebar-width:216px}}
+@media(max-width:720px){
+  body.nav-collapsed .sidebar{display:none}
+  .topbar-start{gap:7px}.sidebar-toggle{padding:6px;min-width:36px}
+  .sidebar-toggle span{display:none}
+}
+@media(prefers-reduced-motion:reduce){.shell{transition:none}}

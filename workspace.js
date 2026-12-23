@@ -72,10 +72,40 @@
   function getFrame(m){if(frames.has(m.id))return frames.get(m.id);let frame=el('iframe','module-frame');frame.title=m.name+'工作区';frame.id='module-'+m.id;frame.src=m.entry;frame.setAttribute('allowfullscreen','');frames.set(m.id,frame);$('frames').append(frame);return frame;}
   document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();$('main-content').focus()});
   let active='overview';
+  // 导航栏状态独立于工作区聚焦模式，不重建 iframe 或改变模块路由。
+  const sidebar=$('workbenchSidebar'), sidebarToggle=$('sidebarToggle');
+  const sidebarKey='measurement-workspace:sidebar-collapsed';
+  let sidebarCollapsed=false;
+  try{sidebarCollapsed=localStorage.getItem(sidebarKey)==='1'}catch{}
+  function renderSidebar(){
+    const hidden=sidebarCollapsed||document.body.classList.contains('expanded');
+    // 如果焦点仍在导航栏中，先将其移到始终可见的切换按钮。
+    if(hidden&&sidebar.contains(document.activeElement))sidebarToggle.focus();
+    document.body.classList.toggle('nav-collapsed',sidebarCollapsed);
+    sidebar.inert=hidden;
+    sidebarToggle.setAttribute('aria-expanded',String(!hidden));
+    const label=hidden?'展开导航':'收起导航';
+    sidebarToggle.setAttribute('aria-label',label);
+    sidebarToggle.title=label;
+    sidebarToggle.querySelector('span').textContent=label;
+  }
+  function setSidebarCollapsed(value){
+    sidebarCollapsed=value;
+    try{localStorage.setItem(sidebarKey,value?'1':'0')}catch{}
+    renderSidebar();
+  }
+  sidebarToggle.addEventListener('click',()=>{
+    if(document.body.classList.contains('expanded')){
+      setSidebarCollapsed(false);
+      expand(false);
+    }else setSidebarCollapsed(!sidebarCollapsed);
+  });
+  renderSidebar();
   function expand(on){
     document.body.classList.toggle('expanded',on)
     $('focusMode').setAttribute('aria-pressed',String(on))
     $('focusMode').textContent=on?'恢复布局':'展开工作区'
+    renderSidebar();
     window.scrollTo(0,0)
   }
   $('focusMode').onclick=()=>expand(!document.body.classList.contains('expanded'))
