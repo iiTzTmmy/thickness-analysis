@@ -14,7 +14,7 @@ $('maps').addEventListener('change',e=>{let el=e.target,i=Number(el.dataset.i),k
 if($('sync').checked&&k!=='header')syncMapping(i);renderMaps();calculate()});
 $('maps').addEventListener('click',e=>{let b=e.target.closest('[data-copy]');if(b){syncMapping(+b.dataset.copy);renderMaps();calculate()}});
 function parseOptions(){let min=$('min').value.trim()===''?NaN:Number($('min').value),max=$('max').value.trim()===''?NaN:Number($('max').value),k=Number($('madK').value),extra=$('extra').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean).map(C.number);if((Number.isFinite(min)&&Number.isFinite(max)&&min>max)||!Number.isFinite(k)||k<=0||extra.some(v=>!Number.isFinite(v)))throw Error('请核对有效范围、MAD 倍数和额外无效码。');return {min,max,madK:k,extra,device:$('device').checked,mad:$('mad').checked}}
-function calculate(){let o;try{o=parseOptions()}catch(e){text('quality',e.message+' 当前仍显示上一次有效计算。');return}results=files.map(r=>C.analyze(r,o));offsets.clear();bounds=null;text('alignStatus','原始采样序号 · 剔除点保留空隙；自动对齐只改变图形横坐标。');$('begin').value='';$('end').value='';renderSummary();renderSeries();draw()}
+function calculate(){let o;if(files.length){try{o=parseOptions()}catch(e){text('quality',e.message+' 当前仍显示上一次有效计算，修正设置后可导出。');for(const id of ['csvSummary','csvDetail','png','align','unalign'])$(id).disabled=true;return}}results=files.length?files.map(r=>C.analyze(r,o)):[];offsets.clear();bounds=null;text('alignStatus','原始采样序号 · 剔除点保留空隙；自动对齐只改变图形横坐标。');$('begin').value='';$('end').value='';renderSummary();renderSeries();draw()}
 function renderSummary(){let active=results.filter(r=>r.stats.n>0),n=active.reduce((a,r)=>a+r.stats.n,0),rows=results.reduce((a,r)=>a+r.rows,0),counts={missing:0,device:0,range:0,mad:0};for(let r of results)for(let k in counts)counts[k]+=r.counts[k];let total=C.stats(active.flatMap(r=>r.points.filter(p=>p.use).map(p=>p.value))),means=C.stats(active.map(r=>r.stats.mean)),unmapped=results.filter(r=>r.unmapped).reduce((a,r)=>a+r.rows,0);
 let excluded=Object.values(counts).reduce((a,b)=>a+b,0);text('quality',files.length?'总记录 '+rows.toLocaleString()+' ｜ 有效 '+n.toLocaleString()+' ｜ 缺值/非数字 '+counts.missing+' ｜ 设备无效码 '+counts.device+' ｜ 范围排除 '+counts.range+' ｜ MAD 排除 '+counts.mad+' ｜ 未映射 '+unmapped+(failures.length?' ｜ 读取失败 '+failures.length+' 个文件':''):'暂无统计结果');
 let metrics=[['有效数据点',n.toLocaleString(),'各批次合计'],['平均值',fmt(total.mean),'μm · 合并测点'],['最小 / 最大',fmt(total.min)+' / '+fmt(total.max),'μm · 合并测点'],['合并极差',fmt(total.range),'μm · 含样品形貌'],['批次均值 3σ',fmt(means.sd*3),'μm · '+means.n+' 个有效批次'],['批次均值极差',means.n>1?fmt(means.range):'—','μm · 批次等权']];$('stats').innerHTML=metrics.map(x=>'<div class="metric"><small>'+E(x[0])+'</small><strong>'+E(x[1])+'</strong><small>'+E(x[2])+'</small></div>').join('');
@@ -43,9 +43,43 @@ function saveCsv(rows,name){save(new Blob(['\uFEFF'+csv(rows)],{type:'text/csv;c
 $('csvSummary').onclick=()=>{let rows=[['数据来源',demo?'示例':'导入文件'],['文件','测量列','输入单位','总记录','有效','均值(μm)','样本SD(μm)','3σ(μm)','极差(μm)','最小(μm)','最大(μm)','缺值/非数字','设备无效码','范围排除','MAD排除','状态']];results.forEach((r,i)=>rows.push([r.name,C.columns(files[i])[files[i].col],r.unit,r.rows,r.stats.n,...[r.stats.mean,r.stats.sd,r.stats.sd*3,r.stats.range,r.stats.min,r.stats.max].map(fmt),...Object.values(r.counts),r.unmapped?'未映射':'']));for(let f of failures)rows.push([f.name,'','','','','','','','','','','','','','读取失败：'+f.error]);let means=C.stats(results.filter(r=>r.stats.n).map(r=>r.stats.mean));rows.push(['批次均值 3σ (μm)',fmt(means.sd*3)],['批次均值极差 (μm)',means.n>1?fmt(means.range):'—']);saveCsv(rows,'重复性统计.csv')};
 $('csvDetail').onclick=()=>{let rows=[['文件','源文件行','原始采样序号','测点编号','原始值','原单位','换算值(μm)','状态']];for(let r of results)for(let p of r.points)rows.push([r.name,p.line,p.i,p.id,p.raw,r.unit,Number.isFinite(p.value)?p.value:'',p.use?'纳入':reasonText[p.reason]]);saveCsv(rows,'重复性测点明细.csv')};
 function decode(buffer){let bytes=new Uint8Array(buffer);if(bytes[0]===255&&bytes[1]===254)return new TextDecoder('utf-16le').decode(buffer);if(bytes[0]===254&&bytes[1]===255)return new TextDecoder('utf-16be').decode(buffer);try{return new TextDecoder('utf-8',{fatal:true}).decode(buffer)}catch{return new TextDecoder('gb18030').decode(buffer)}}
-async function loadFiles(list){if(!list.length)return;if(reading)return;reading=true;let token=++version;status('正在读取 '+list.length+' 个文件…');let next=[],errors=[],count=0;try{for(let file of list){if(token!==version)return;try{if(file.size>40*1024*1024)throw Error('单文件超过 40 MB');let r=C.setupRecord(file.name,decode(await file.arrayBuffer()));let n=r.rows.length-r.header-1;if(count+n>1000000)throw Error('本批累计超过 1,000,000 条，未导入此文件');count+=n;next.push(r)}catch(e){errors.push({name:file.name,error:e.message||'读取失败'})}}if(token!==version)return;files=next;failures=errors;demo=false;text('source',files.length+' 个导入文件');status('已读取 '+files.length+' / '+list.length+' 文件'+(errors.length?'，失败 '+errors.length+' 个，请查看下方原因。':'，请核对列与单位。'));renderMaps();calculate()}finally{reading=false}}
-$('pick').onclick=()=>$('fileInput').click();$('fileInput').onchange=e=>{loadFiles([...e.target.files]);e.target.value=''};
-$('demo').onclick=()=>{if(reading)return;let cases=[{name:'示例_A.csv',header:'测点编号,厚度(mm)',shift:0,mm:true,reverse:false},{name:'示例_B.csv',header:'厚度(mm),测点编号',shift:8,mm:true,reverse:true},{name:'示例_C.csv',header:'测点编号,厚度(μm)',shift:16,mm:false,reverse:false}];files=cases.map((c,j)=>{let s=[c.header];for(let i=1;i<=360;i++){let v=(i<100+c.shift?502:500)+(i-j*.1)*.0009+Math.sin(i*.15+j)*.03;let raw=i===25?(c.mm?'-2147.48365':'-2147483.65'):i===40?'':(c.mm?v/1000:v).toFixed(6);s.push(c.reverse?raw+','+i:i+','+raw)}return C.setupRecord(c.name,s.join('\n'))});failures=[];demo=true;text('source','模拟示例（非实测）');status('已载入 3 个模拟批次，含不同列顺序、不同单位与设备无效码。');renderMaps();calculate()};
-$('clear').onclick=()=>{version++;files=[];failures=[];demo=false;text('source','未导入数据');status('请选择一个或多个测量文件。');renderMaps();calculate()};
-$('calculate').onclick=calculate;for(let id of ['min','max','extra','madK','device','mad'])$(id).addEventListener('change',calculate);document.addEventListener('dragover',e=>{e.preventDefault()});document.addEventListener('drop',e=>{e.preventDefault();loadFiles([...e.dataTransfer.files])});window.addEventListener('beforeunload',e=>{if(files.length&&!demo){e.preventDefault();e.returnValue=''}});renderMaps();calculate();
+async function loadFiles(list){
+  if(!list.length||reading)return;
+  const append=files.length>0&&!demo&&$('importMode').value==='append';
+  if(files.length&&!demo&&!append&&!confirm('替换当前重复性数据？请先导出需要保留的结果。'))return;
+  reading=true;const token=++version,previousCount=files.length;
+  status('正在读取 '+list.length+' 个文件…');
+  let next=[],errors=[],count=append?files.reduce((n,r)=>n+r.rows.length-r.header-1,0):0;
+  const startingCount=count;
+  try{
+    for(const file of list){
+      if(token!==version)return;
+      try{
+        if(file.size>40*1024*1024)throw Error('单文件超过 40 MB');
+        const r=C.setupRecord(file.name,decode(await file.arrayBuffer()));
+        const n=r.rows.length-r.header-1;
+        if(count+n>1000000)throw Error('累计超过 1,000,000 条，未导入此文件');
+        count+=n;next.push(r);
+      }catch(e){errors.push({name:file.name,error:e.message||'读取失败'})}
+    }
+    if(token!==version)return;
+    if(!next.length){
+      status('本次导入全部失败，原数据和统计结果保留。'+errors.map(f=>f.name+'：'+f.error).join('；'));return;
+    }
+    // Partial replacement must not silently discard the earlier batch.
+    if(!append&&previousCount&&!demo&&errors.length&&!confirm('部分文件读取失败。仍用 '+next.length+' 个成功文件替换旧数据？')){status('已取消替换，原数据和统计结果保留。'+errors.map(f=>f.name+'：'+f.error).join('；'));return;}
+    try{parseOptions()}catch(e){status('本次未导入：'+e.message+' 已保留原工作区。');return;}
+    files=append?files.concat(next):next;
+    failures=append?failures.concat(errors):errors;
+    demo=false;
+    text('source',files.length+' 个导入文件');
+    status((append?'已追加 ':'已读取 ')+next.length+' / '+list.length+' 文件，新增 '+(count-startingCount).toLocaleString()+' 条，当前共 '+files.length+' 个文件'+(errors.length?'；失败 '+errors.length+' 个，请查看下方原因。':'，请核对列与单位。'));
+    renderMaps();calculate();
+  }finally{reading=false}
+}
+$('pick').onclick=()=>$('fileInput').click();
+MeasurementImport.bind({input:$('fileInput'),anchor:$('importStatus'),onFiles:loadFiles});
+$('demo').onclick=()=>{if(reading)return;if(files.length&&!demo&&!confirm('载入模拟示例会替换当前实测数据，确定继续？'))return;try{parseOptions()}catch(e){status(e.message);return}let cases=[{name:'示例_A.csv',header:'测点编号,厚度(mm)',shift:0,mm:true,reverse:false},{name:'示例_B.csv',header:'厚度(mm),测点编号',shift:8,mm:true,reverse:true},{name:'示例_C.csv',header:'测点编号,厚度(μm)',shift:16,mm:false,reverse:false}];files=cases.map((c,j)=>{let s=[c.header];for(let i=1;i<=360;i++){let v=(i<100+c.shift?502:500)+(i-j*.1)*.0009+Math.sin(i*.15+j)*.03;let raw=i===25?(c.mm?'-2147.48365':'-2147483.65'):i===40?'':(c.mm?v/1000:v).toFixed(6);s.push(c.reverse?raw+','+i:i+','+raw)}return C.setupRecord(c.name,s.join('\n'))});failures=[];demo=true;text('source','模拟示例（非实测）');status('已载入 3 个模拟批次，含不同列顺序、不同单位与设备无效码。');renderMaps();calculate()};
+$('clear').onclick=()=>{if(reading)return;if(files.length&&!demo&&!confirm('清空当前重复性实测数据？'))return;version++;files=[];failures=[];demo=false;text('source','未导入数据');status('请选择一个或多个测量文件。');renderMaps();calculate()};
+$('calculate').onclick=calculate;for(let id of ['min','max','extra','madK','device','mad'])$(id).addEventListener('change',calculate);window.addEventListener('beforeunload',e=>{if(files.length&&!demo){e.preventDefault();e.returnValue=''}});renderMaps();calculate();
 })();
