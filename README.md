@@ -7,6 +7,7 @@
 - `modules.js`：模块注册表（标题、分组、图标、状态、入口）
 - `workspace.js`：根据注册表自动生成菜单、筛选、卡片及 hash 路由
 - `modules/data-dashboard/index.html`：原[测量数据看板](https://github.com/iiTzTmmy/measurement-data-dashboard)，基于提交 `e6dbef82fd729f3178a7701ee7f59f355a35c14a`；保留原表格、计算、编辑和导出逻辑，仅适配内嵌容器与下载。
+- `modules/repeatability/index.html`：基于用户上传的重复性验证分析进行优化，独立文件映射、单位和无效码过滤、按原始序号绘图、可选自动横向对齐；`repeatability-core.js` 为纯计算函数，`repeatability.js` 为界面与导出。
 - `modules/thickness/index.html`：原测厚分析台入口，独立模块
 - `app.js` / `export.js`：原测厚计算及报告功能
 - `tests/regression.cjs`：测厚回归测试
