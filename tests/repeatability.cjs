@@ -1,0 +1,12 @@
+const C=require('../modules/repeatability/repeatability-core.js'),assert=require('node:assert/strict');
+const a=C.setupRecord('a.csv','备注\n测点编号,厚度(mm)\n1,0.499\n2,0.500\n3,0.501\n4,0.502\n5,0.503\n6,0.501\n7,-2147.48365\n8,abc12\n9,');
+const b=C.setupRecord('b.csv','厚度(mm),测点编号\n0.499,1\n0.500,2\n0.501,3\n0.502,4\n0.503,5\n0.501,6\n-2147.48365,7');
+const opts={device:true,mad:false,madK:8,min:NaN,max:NaN,extra:[]};
+assert.equal(a.header,1);assert.equal(a.col,1);assert.equal(b.col,0);assert.equal(C.matchHeader(a,b,a.col),0);assert.equal(C.matchHeader(a,b,a.point),1);
+let ra=C.analyze(a,opts),rb=C.analyze(b,opts);assert.equal(ra.stats.n,6);assert.equal(ra.counts.device,1);assert.equal(ra.counts.missing,2);assert.equal(ra.rows,9);assert.equal(ra.points[6].i,7);assert.equal(ra.points[6].line,9);assert.equal(ra.points[6].raw,'-2147.48365');assert.equal(rb.stats.n,6);assert.equal(ra.stats.mean,501);assert.ok(Math.abs(ra.stats.sd-1.41421356237)<1e-8);assert.equal(ra.stats.range,4);
+let large=C.setupRecord('large','厚度(mm),ID\n2001,1\n2002,2');assert.equal(C.analyze(large,opts).stats.n,2);
+let um=C.setupRecord('um','厚度(μm),测点编号\n499,1\n501,2\n-2147483.65,3');assert.equal(C.analyze(um,opts).stats.n,2);assert.equal(C.analyze(um,opts).stats.mean,500);assert.equal(C.number('abc123'),NaN);
+let dup=C.setupRecord('dup','厚度(mm),厚度(mm)\n1,2');assert.equal(dup.col,-1);assert.equal(C.matchHeader(a,dup,a.col),-1);assert.equal(C.analyze(dup,opts).unmapped,true);
+let quoted=C.setupRecord('quoted','"测点编号";"厚度(mm)"\n"A,1";"0.500"');assert.equal(quoted.delimiter,';');assert.equal(C.analyze(quoted,opts).stats.mean,500);assert.equal(C.analyze(quoted,opts).points[0].id,'A,1');
+const mk=(shift)=>{let rows=['厚度(μm),测点编号'];for(let i=1;i<=100;i++)rows.push((i<40+shift?10:20)+','+i);return C.analyze(C.setupRecord('step',rows.join('\n')),opts)};let r1=mk(0),r2=mk(8),al=C.align([r1,r2]);assert.ok(al.ok);assert.equal(al.offsets.get(r2),-8);assert.equal(r2.stats.mean,C.stats(r2.points.map(p=>p.value)).mean);
+let constant=C.analyze(C.setupRecord('constant','厚度(μm),ID\n'+Array.from({length:40},(_,i)=>'1,'+i).join('\n')), {...opts,mad:true});assert.equal(constant.counts.mad,0);assert.equal(C.align([constant,r1]).ok,false);console.log('PASS: independent mapping, exact sentinels, strict numeric parsing, units, raw row/index, sample SD, CSV quotes, duplicate columns, alignment, MAD=0');
