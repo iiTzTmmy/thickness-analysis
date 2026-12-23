@@ -4,6 +4,7 @@
 ## 目录结构
 - `index.html`：统一工作台和模块总览
 - `workspace.css`：导航、卡片、响应式布局
+- `module-theme.css`：四个独立模块的统一配色、字体、卡片、按钮、表格及标题样式；新增模块在 `<html>` 添加 `data-workspace-module`，并在自身 CSS 后引入 `../../module-theme.css`。
 - `modules.js`：模块注册表（标题、分组、图标、状态、入口）
 - `workspace.js`：根据注册表自动生成菜单、筛选、卡片及 hash 路由
 - `modules/data-dashboard/index.html`：原[测量数据看板](https://github.com/iiTzTmmy/measurement-data-dashboard)，基于提交 `e6dbef82fd729f3178a7701ee7f59f355a35c14a`；保留原表格、计算、编辑和导出逻辑，仅适配内嵌容器与下载。
