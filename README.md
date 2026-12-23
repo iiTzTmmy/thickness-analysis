@@ -6,6 +6,7 @@
 - `workspace.css`：导航、卡片、响应式布局
 - `modules.js`：模块注册表（标题、分组、图标、状态、入口）
 - `workspace.js`：根据注册表自动生成菜单、筛选、卡片及 hash 路由
+- `modules/data-dashboard/index.html`：原[测量数据看板](https://github.com/iiTzTmmy/measurement-data-dashboard)，基于提交 `e6dbef82fd729f3178a7701ee7f59f355a35c14a`；保留原表格、计算、编辑和导出逻辑，仅适配内嵌容器与下载。
 - `modules/thickness/index.html`：原测厚分析台入口，独立模块
 - `app.js` / `export.js`：原测厚计算及报告功能
 - `tests/regression.cjs`：测厚回归测试
