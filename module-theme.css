@@ -1,0 +1,144 @@
+/* 数据分析工作台：统一模块视觉规范。新增模块在 html 上添加 data-workspace-module，并在自身样式之后加载此文件。 */
+html[data-workspace-module]{
+  --ui-bg:#f3f6fb;--ui-surface:#ffffff;--ui-subtle:#f5f8fc;--ui-line:#e0e7f1;--ui-input:#cbd8e9;
+  --ui-text:#172944;--ui-muted:#60728c;--ui-primary:#2465ef;--ui-primary-hover:#1953d2;--ui-blue-soft:#e9f1ff;
+  --ui-radius:12px;--ui-control-radius:8px;--ui-space:16px;--ui-gap:14px;
+  color-scheme:light;
+}
+html[data-workspace-module="data-dashboard"][data-theme="dark"]{
+  --ui-bg:#0f1420;--ui-surface:#1a2030;--ui-subtle:#222a3d;--ui-line:#2a3142;--ui-input:#3a4356;
+  --ui-text:#e8ecf5;--ui-muted:#a8b1c4;--ui-primary:#6b85ff;--ui-primary-hover:#7d95ff;--ui-blue-soft:#26305a; color-scheme:dark;
+}
+html[data-workspace-module] body{
+  margin:0;background:var(--ui-bg);color:var(--ui-text);padding:0 0 14px;
+  font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums;
+}
+html[data-workspace-module] h1{font:700 20px/1.4 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;letter-spacing:.1px;color:var(--ui-text)}
+html[data-workspace-module] h2{font:650 16px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ui-text)}
+html[data-workspace-module] :is(.box,.panel,.card,.stat-box,.metric,.metrics article){
+  background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:var(--ui-radius);box-shadow:0 2px 6px #19376806;padding:var(--ui-space);min-width:0;
+}
+html[data-workspace-module] :is(.box,.panel,.card) h2{border-left:0;padding-left:0;margin-top:0}
+html[data-workspace-module] :is(.hint,.muted,.note,.stat-foot,.chart-info,.hero-sub,.toolbar-hint){color:var(--ui-muted);line-height:1.65}
+html[data-workspace-module] :is(button,input,select,textarea){font-family:inherit}
+html[data-workspace-module] :is(button,select,input,textarea):focus-visible{outline:3px solid #8fb2fc;outline-offset:2px}
+html[data-workspace-module] :is(button:not(.row-link):not(.search-clear):not(.card-menu-btn):not(.card-collapse-btn):not(.delete-row):not(.del-row):not(.row-del),.tool-btn){
+  border-radius:var(--ui-control-radius);font-size:13px;font-weight:600;min-height:34px;padding:7px 12px;transition:background .15s,border-color .15s,color .15s;
+}
+html[data-workspace-module] :is(button:not(.row-link):not(.search-clear):not(.card-menu-btn):not(.card-collapse-btn):not(.delete-row):not(.del-row):not(.row-del),.tool-btn):not(.primary):not(.active):not(.danger){
+  border:1px solid var(--ui-input);background:var(--ui-surface);color:var(--ui-text);box-shadow:none;
+}
+html[data-workspace-module] :is(button:not(.row-link):not(.search-clear):not(.card-menu-btn):not(.card-collapse-btn):not(.row-del),.tool-btn):not(.primary):not(.danger):hover:not(:disabled){
+  border-color:var(--ui-primary);color:var(--ui-primary);background:var(--ui-blue-soft);
+}
+html[data-workspace-module] :is(button.primary,.tool-btn.primary){background:var(--ui-primary);border:1px solid var(--ui-primary);color:white;box-shadow:none}
+html[data-workspace-module] :is(button.primary,.tool-btn.primary):hover:not(:disabled){background:var(--ui-primary-hover);border-color:var(--ui-primary-hover);color:white}
+html[data-workspace-module] :is(button:disabled,.tool-btn:disabled){opacity:.45;cursor:not-allowed;transform:none}
+html[data-workspace-module] :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){
+  border-color:var(--ui-input);border-radius:var(--ui-control-radius);color:var(--ui-text);background-color:var(--ui-surface);font-size:13px;max-width:100%;
+}
+html[data-workspace-module] input[type=checkbox]{accent-color:var(--ui-primary)}
+html[data-workspace-module] :is(table,.summary-table){font-variant-numeric:tabular-nums}
+html[data-workspace-module] :is(th,.summary-table th){background:var(--ui-subtle);color:var(--ui-muted);font-weight:650;font-size:12px;letter-spacing:0;border-bottom:1px solid var(--ui-line);padding:9px 10px}
+html[data-workspace-module] :is(td,.summary-table td){border-bottom-color:var(--ui-line);padding:8px 10px}
+html[data-workspace-module] :is(.scroll,.tblwrap,.table-wrap,.map-wrap){border-radius:8px;border-color:var(--ui-line)}
+html[data-workspace-module] :is(dialog,.modal){background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:14px;box-shadow:0 12px 45px #13284325}
+html[data-workspace-module] .tag{background:var(--ui-blue-soft);border:1px solid #d9e7ff;color:var(--ui-primary);border-radius:6px}
+html[data-workspace-module] .legend{font-size:12px;color:var(--ui-muted)}
+html[data-workspace-module] .header{position:sticky;top:0;z-index:5}
+html[data-workspace-module] .module-toolbar-block{background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:var(--ui-radius);padding:var(--ui-space);margin-bottom:var(--ui-gap);box-shadow:0 2px 6px #19376806}
+html[data-workspace-module] .module-subtitle{color:var(--ui-muted);font-size:12px;margin-top:3px}
+html[data-workspace-module] :is(.number,.metric strong,.stat-box .value,.big,.method .val){font-variant-numeric:tabular-nums;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;letter-spacing:-.4px}
+html[data-workspace-module] .number{color:var(--ui-text);font-weight:700}
+
+/* 测厚：保持原控件与图表结构，缩小额外间距，顶部标题与其他模块一致。 */
+html[data-workspace-module="thickness"] header{background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:var(--ui-radius);box-shadow:0 2px 6px #19376806}
+html[data-workspace-module="thickness"] nav{min-height:66px;padding:12px 16px;gap:10px}
+html[data-workspace-module="thickness"] nav img{width:34px;height:34px}
+html[data-workspace-module="thickness"] nav strong{font-size:20px;font-weight:700;letter-spacing:.1px}
+html[data-workspace-module="thickness"] main{padding:14px 0 0}
+html[data-workspace-module="thickness"] .box{margin-top:14px}
+html[data-workspace-module="thickness"] .tools{gap:12px}
+html[data-workspace-module="thickness"] .metrics{gap:12px}
+html[data-workspace-module="thickness"] .tabs{background:var(--ui-subtle);border:1px solid var(--ui-line)}
+html[data-workspace-module="thickness"] .tabs button{border:none!important;background:transparent!important;color:var(--ui-muted)!important;padding:6px 10px;min-height:30px}
+html[data-workspace-module="thickness"] .tabs button.active{color:var(--ui-primary)!important;background:var(--ui-surface)!important;box-shadow:0 1px 4px #1c40651c}
+
+/* 看板：与其他模块相同的中性色、蓝色交互和实用间距；保留可选深色主题与数值强调。 */
+html[data-workspace-module="data-dashboard"]{
+  --ink:var(--ui-text);--ink-2:var(--ui-muted);--line:var(--ui-line);--line-strong:var(--ui-input);
+  --bg:var(--ui-bg);--surface:var(--ui-surface);--surface-2:var(--ui-subtle);--input-bg:var(--ui-surface);
+  --accent:var(--ui-primary);--accent-soft:var(--ui-blue-soft);--accent-hover:var(--ui-primary-hover);
+  --radius:var(--ui-radius);--shadow:0 2px 6px #19376806;
+}
+html[data-workspace-module="data-dashboard"] body{padding:0 0 14px!important;background:var(--ui-bg);min-height:100vh}
+html[data-workspace-module="data-dashboard"] .wrap{max-width:100%;margin:0}
+html[data-workspace-module="data-dashboard"] .hero{margin:0}
+html[data-workspace-module="data-dashboard"] .hero h1{background:none;-webkit-text-fill-color:var(--ui-text);margin:0 0 4px;font-size:20px;line-height:1.4}
+html[data-workspace-module="data-dashboard"] .hero-badge{display:none}
+html[data-workspace-module="data-dashboard"] .hero-sub{font-size:12px}
+html[data-workspace-module="data-dashboard"] .toolbar{margin:12px 0 0;gap:8px}
+html[data-workspace-module="data-dashboard"] .tool-btn:hover:not(:disabled){transform:none;box-shadow:none}
+html[data-workspace-module="data-dashboard"] .tool-btn.icon-btn{padding:7px 9px}
+html[data-workspace-module="data-dashboard"] .tool-btn.active{background:var(--ui-blue-soft);color:var(--ui-primary);border-color:var(--ui-primary)}
+html[data-workspace-module="data-dashboard"] .search-wrap{min-width:176px}
+html[data-workspace-module="data-dashboard"] .search-wrap input{padding:7px 34px 7px 36px}
+html[data-workspace-module="data-dashboard"] .stat-box:hover,html[data-workspace-module="data-dashboard"] .card:hover{transform:none;box-shadow:0 2px 6px #19376806}
+html[data-workspace-module="data-dashboard"] .stats{gap:12px;margin:12px 0 14px}
+html[data-workspace-module="data-dashboard"] .stat-box .label{font-size:12px;letter-spacing:0;color:var(--ui-muted)}
+html[data-workspace-module="data-dashboard"] .stat-box .value{font-size:24px;line-height:1.4}
+html[data-workspace-module="data-dashboard"] .card{margin-bottom:14px;animation:none}
+html[data-workspace-module="data-dashboard"] .card-head{margin-bottom:12px}
+html[data-workspace-module="data-dashboard"] .table-wrap{border-radius:8px}
+html[data-workspace-module="data-dashboard"] .legend{padding:12px 14px;margin:14px 0 0;border-radius:var(--ui-radius);box-shadow:none}
+html[data-workspace-module="data-dashboard"] .empty{padding:45px 16px}
+
+html[data-workspace-module="data-dashboard"] .card-menu button{padding:7px 10px!important;border:0!important;border-radius:6px!important;min-height:30px!important;background:transparent!important;text-align:left!important;box-shadow:none!important}
+html[data-workspace-module="data-dashboard"] .card-menu button:hover{background:var(--ui-subtle)!important}
+html[data-workspace-module="data-dashboard"] .card-menu button.danger{color:var(--max)!important}
+
+/* 平面度：去掉独立软件时代深色大横幅，统一标题栏和评定卡片。 */
+html[data-workspace-module="flatness"] header{background:var(--ui-surface);color:var(--ui-text);padding:13px 16px;margin:0;border:1px solid var(--ui-line);border-radius:var(--ui-radius)}
+html[data-workspace-module="flatness"] .header-inner{padding:0;max-width:none}
+html[data-workspace-module="flatness"] header p{color:var(--ui-muted);opacity:1;font-size:12px;margin-top:4px}
+html[data-workspace-module="flatness"] .version{background:var(--ui-blue-soft);color:var(--ui-primary);border-radius:5px;padding:3px 7px;font-size:11px}
+html[data-workspace-module="flatness"] .wrap{padding:14px 0 0;gap:14px;max-width:none;grid-template-columns:minmax(330px, 39%) minmax(0,1fr)}
+html[data-workspace-module="flatness"] :is(.col-left,.col-right){gap:14px}
+html[data-workspace-module="flatness"] .method{background:var(--ui-subtle);border-color:var(--ui-line);border-radius:8px}
+html[data-workspace-module="flatness"] .big,html[data-workspace-module="flatness"] .method .val{color:#234e85}
+html[data-workspace-module="flatness"] .big small{color:var(--ui-muted)}
+html[data-workspace-module="flatness"] button.row-link{color:var(--ui-primary)}
+html[data-workspace-module="flatness"] .card h2 button{color:var(--ui-primary)}
+html[data-workspace-module="flatness"] .settings{gap:10px}
+
+/* 重复性：沿用统一标题、白卡与蓝色主按钮。 */
+html[data-workspace-module="repeatability"] main{width:100%;max-width:none;gap:14px}
+html[data-workspace-module="repeatability"] .header{min-height:66px}
+html[data-workspace-module="repeatability"] .metric strong{font-weight:700;color:var(--ui-text)}
+html[data-workspace-module="repeatability"] .map{background:var(--ui-subtle);border-color:var(--ui-line);border-radius:8px}
+html[data-workspace-module="repeatability"] .quality{background:var(--ui-blue-soft);color:#365a90}
+html[data-workspace-module="repeatability"] .badge{border:1px solid #d9e7ff;border-radius:6px}
+html[data-workspace-module="repeatability"] .panel .scroll table{font-size:13px}
+
+/* 独立打开模块时也保持合理的外部留白。 */
+html[data-workspace-module]:not(.in-workbench) body{padding:16px}
+@media(max-width:1000px){html[data-workspace-module="flatness"] .wrap{grid-template-columns:1fr}}
+@media(max-width:640px){
+  html[data-workspace-module]{--ui-space:12px;--ui-gap:12px}
+  html[data-workspace-module] h1{font-size:19px}
+  html[data-workspace-module] h2{font-size:15px}
+  html[data-workspace-module] :is(button,.tool-btn){font-size:12px}
+  html[data-workspace-module="thickness"] nav{padding:10px;gap:7px}
+  html[data-workspace-module="thickness"] nav strong{font-size:16px}
+  html[data-workspace-module="thickness"] nav img{width:26px;height:26px}
+  html[data-workspace-module="flatness"] .wrap{padding-top:12px}
+  html[data-workspace-module="data-dashboard"] .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-workspace-module]:not(.in-workbench) body{padding:8px}
+}
+
+/* 保留原看板的单图标主题切换和紧凑坐标编辑。 */
+html[data-workspace-module="data-dashboard"][data-theme="light"] #btn-theme .ico-sun,html[data-workspace-module="data-dashboard"][data-theme="dark"] #btn-theme .ico-moon{display:none}
+html[data-workspace-module="data-dashboard"] td.edit-coord .coord-input{display:block;width:min(140px,100%);max-width:100%;margin:0}
+html[data-workspace-module="data-dashboard"] td.edit-coord .coord-input+.coord-input{margin-top:4px}
+html[data-workspace-module="data-dashboard"] .cell-input:focus-visible{outline:2px solid var(--ui-primary);outline-offset:0}
+html[data-workspace-module="data-dashboard"]:not(.in-workbench) body{padding:16px!important}

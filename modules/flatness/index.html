@@ -1,6 +1,6 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
+<!doctype html><html data-workspace-module="flatness" lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <title>平面度评定 · 数据分析工作台</title><style>
   *{box-sizing:border-box}
   body{margin:0;font-family:"Microsoft YaHei",system-ui,sans-serif;background:#f4f6f9;color:#243040}
@@ -124,7 +124,7 @@ canvas{min-height:200px;touch-action:none;cursor:grab}canvas.dragging{cursor:gra
 .embedded .wrap{padding:10px;gap:12px;max-width:none}
 .embedded header h1{font-size:20px}
 @media(max-width:560px){.embedded .wrap{padding:7px;gap:9px}.embedded header{margin:0 7px}}
-</style></head><body><script>if(window.parent!==window)document.documentElement.classList.add('embedded');</script><header><div class="header-inner"><h1>平面度评定 <span class="version">V2.2</span></h1><p>最小二乘 · 最小区域（数值近似） · 三维点云 · 离线计算</p></div></header>
+</style><link rel="stylesheet" href="../../module-theme.css"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script></head><body><script>if(window.parent!==window)document.documentElement.classList.add('embedded');</script><header><div class="header-inner"><h1>平面度评定 <span class="version">V2.2</span></h1><p>最小二乘 · 最小区域（数值近似） · 三维点云 · 离线计算</p></div></header>
 <main class="wrap">
 <div class="col-left">
 <section class="card">
