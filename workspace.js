@@ -31,7 +31,40 @@
   const filters=[['all','全部模块'],['ready','已上线'],['planned','待接入'],...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];
   for(const [value,label] of filters){let b=el('button','filter',label);b.type='button';b.dataset.filter=value;b.setAttribute('aria-pressed',String(value===filter));b.onclick=()=>{filter=value;for(const x of $('filterBar').children)x.setAttribute('aria-pressed',String(x.dataset.filter===filter));renderCatalog()};$('filterBar').append(b)}
   function card(m){let c=el('article','module-card '+m.status),meta=el('div','card-meta'),badge=el('div','module-icon '+m.tone);badge.append(icon(m.icon));meta.append(badge,el('span','status '+m.status,statusText(m)));let tags=el('div','tags');for(const tag of m.tags||[])tags.append(el('span','',tag));let action=el('div','card-action'),link=el('a','',m.status==='ready'?'进入分析 ›':'查看规划 ›');link.href='#'+m.id;link.setAttribute('aria-label',link.textContent.replace(' ›','')+'：'+m.name);action.append(el('span','',m.group),link);c.append(meta,el('h3','',m.name),el('p','',m.description),tags,action);return c}
-  function renderCatalog(){const query=$('search').value.trim().toLowerCase();const list=modules.filter(m=>(filter==='all'||m.status===filter||m.group===filter)&&[m.name,m.group,m.description,...(m.tags||[])].join(' ').toLowerCase().includes(query));const box=$('catalog');box.replaceChildren(...list.map(card));if(!list.length)box.append(el('p','empty','没有匹配的模块，请尝试其他关键词或筛选条件。'))}
+  const aliases={
+    thickness:'玻璃 对射 白光干涉 光谱共焦 厚度 测厚 区间 离群 限值',
+    flatness:'平面拟合 点云 最小区域 平整度',
+    step:'台阶 高差 高度差',
+    repeatability:'标准差 极差 稳定性 重复测量',
+    roughness:'表面轮廓 粗糙度',
+    'data-dashboard':'数据表 编辑 分组'
+  }
+  function renderCatalog(){
+    const terms=$('search').value.trim().toLowerCase().split(/\s+/)
+    const list=modules.filter(m=>{
+      const haystack=[m.id,m.name,m.group,m.description,aliases[m.id],...(m.tags||[])].join(' ').toLowerCase()
+      return (filter==='all'||m.status===filter||m.group===filter)&&terms.every(term=>haystack.includes(term))
+    })
+    const box=$('catalog')
+    box.replaceChildren(...list.map(card))
+    if(!list.length){
+      const reset=el('button','filter','清除筛选')
+      reset.onclick=()=>{$('search').value='';$('filterBar').firstElementChild.click();$('search').focus()}
+      const empty=el('div','empty','没有匹配的模块。 ')
+      empty.append(reset);box.append(empty)
+    }
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return
+    if(e.key==='Escape'&&document.body.classList.contains('expanded'))expand(false)
+    if(active!=='overview')return
+    if(e.target===$('search')){
+      if(e.key==='Escape'){$('search').value='';renderCatalog()}
+      if(e.key==='Enter')$('catalog').querySelector('a')?.click()
+    }else if(e.key==='/'&&!e.target.isContentEditable&&!e.target.matches('input,textarea,select')){
+      e.preventDefault();$('search').focus()
+    }
+  })
   $('search').addEventListener('input',renderCatalog);renderCatalog();
   // 同源子模块可调用这个下载入口；在主页面发起下载，避免 iframe 下载事件丢失。
   window.saveWorkspaceFile=(blob,filename)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=String(filename).replace(/[\\/:*?"<>|]/g,'_');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
@@ -39,6 +72,26 @@
   function getFrame(m){if(frames.has(m.id))return frames.get(m.id);let frame=el('iframe','module-frame');frame.title=m.name+'工作区';frame.id='module-'+m.id;frame.src=m.entry;frame.setAttribute('allowfullscreen','');frames.set(m.id,frame);$('frames').append(frame);return frame;}
   document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();$('main-content').focus()});
   let active='overview';
+  function expand(on){
+    document.body.classList.toggle('expanded',on)
+    $('focusMode').setAttribute('aria-pressed',String(on))
+    $('focusMode').textContent=on?'恢复布局':'展开工作区'
+    window.scrollTo(0,0)
+  }
+  $('focusMode').onclick=()=>expand(!document.body.classList.contains('expanded'))
+  function refreshOpenTabs(){
+    const strip=$('openTabs')
+    strip.hidden=frames.size===0
+    strip.replaceChildren(el('span','', '已打开'))
+    for(const id of frames.keys()){
+      const link=el('a','filter',modules.find(m=>m.id===id).name)
+      link.href='#'+id
+      if(active===id)link.setAttribute('aria-current','page')
+      strip.append(link)
+    }
+    const selected=strip.querySelector('[aria-current]')
+    if(selected)strip.scrollLeft=Math.max(0,selected.offsetLeft-strip.clientWidth/2)
+  }
   function route(){let requested=location.hash.slice(1)||'overview';let m=modules.find(x=>x.id===requested);let id=m?m.id:'overview';if(requested!==id&&requested!=='overview')history.replaceState(null,'','#overview');active=id;
     $('overview').hidden=!!m;$('moduleView').hidden=!m;$('openDirect').hidden=!m||m.status!=='ready';$('currentCrumb').textContent=m?m.name:'总览';document.title=m?m.name+' · 数据分析工作台':'数据分析工作台';for(const a of nav.querySelectorAll('[data-route]')){if(a.dataset.route===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
     for(const [key,f] of frames){f.hidden=key!==id||m?.status!=='ready'}
@@ -46,6 +99,9 @@
       if(m.status==='ready'){const frame=getFrame(m);frame.hidden=false;$('openDirect').href=m.entry}
       else {$('reservedIcon').className='module-icon '+m.tone;$('reservedIcon').replaceChildren(icon(m.icon))}
     }
+    $('focusMode').hidden=m?.status!=='ready'
+    if($('focusMode').hidden)expand(false)
+    refreshOpenTabs()
     window.scrollTo(0,0);
   }
   window.addEventListener('hashchange',route);route();

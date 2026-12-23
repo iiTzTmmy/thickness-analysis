@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const app=fs.readFileSync('app.js','utf8'), exportJs=fs.readFileSync('export.js','utf8');
 const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',selectedIndex:0,checked:true,innerHTML:'',textContent:'',style:{},getContext:()=>({})});return nodes.get(id)};
-const c=vm.createContext({document:{getElementById:node,querySelectorAll:()=>[],},console,TextEncoder,Blob,URL,Number,Math,Set,Map});
+const c=vm.createContext({devicePixelRatio:1,document:{getElementById:node,querySelectorAll:()=>[],},console,TextEncoder,Blob,URL,Number,Math,Set,Map});
 vm.runInContext(app.replace(/examples\(\);new ResizeObserver\(draw\).observe\(cv\)\s*$/,''),c);
 vm.runInContext(exportJs,c);
 let result=vm.runInContext(`
@@ -19,3 +19,29 @@ for(let i=0;i<3;i++){for(let key of ['v','v2','s','c','run','x','y','unit','form
 node('v0').selectedIndex=0;node('x0').selectedIndex=2;node('y0').selectedIndex=3;node('unit0').value='mm';node('code0').value='-2147.48365';node('ch0').value='CH1';vm.runInContext('syncMapping(0)',c);
 assert.equal(node('v1').selectedIndex,1);assert.equal(node('x1').selectedIndex,3);assert.equal(node('y1').selectedIndex,1);assert.equal(node('unit1').value,'mm');assert.equal(node('code1').value,'-2147.48365');assert.equal(node('ch1').value,'CH1');assert.ok(node('syncStatus').textContent.includes('C.csv'));
 console.log('PASS raw device error codes (mm, μm, nm), valid zero, 6 point sample mean/SD/range, original values, duplicate-header safe mapping');
+node('sample').value='玻璃';node('channel').value='通道 1'
+node('plot').clientWidth=0
+const run=code=>vm.runInContext(code,c)
+run(`
+  raw=[[10,20,30,40,50],[10,20,NaN]].map((values,n)=>({
+    s:'玻璃',c:'通道 1',b:String(n),a:values.map((v,k)=>({i:k+1,v}))
+  }))
+  config.low='20';config.high='30';filters();applyInterval(2,4)
+`)
+assert.equal(run('all.length'),5)
+assert.equal(run('groups[0].t.m'),30)
+assert.equal(run('groups[1].invalid'),1)
+assert.equal(run('groups[0].full.length'),5)
+assert.equal(run('groups[0].a[0].i'),2)
+assert.equal(run('all.filter(p=>p.over).length'),1)
+assert.equal(run('point(groups[0],groups[0].a[2])[5]'),'超限')
+assert.equal(run('metrics[3][1]'),'10.000')
+node('show').selectedIndex=2;run('details()')
+assert.ok(node('detail').innerHTML.includes('超限'))
+run('applyInterval(5,5)')
+assert.equal(run('groups[1].t.n'),0)
+assert.equal(run('metrics[3][1]'),'—')
+run('filters()')
+assert.equal(run('interval'),null)
+assert.equal(run('all.length'),8)
+console.log('PASS inclusive intervals, unequal batches, threshold boundaries, invalid points, filters and reset')

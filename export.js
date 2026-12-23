@@ -1,10 +1,13 @@
-function report(){modal('导出分析报告','<p>导出当前样品、通道与批次。Excel 包含参数、统计和全部测点明细，HTML 包含统计摘要、测试结论、当前图形和批次对比，可离线查看并直接导出 PDF。</p><div class=row><button onclick="saveReport(true)">导出 Excel 工作簿</button><button onclick="saveReport(false)">导出 HTML 报告</button></div>')}
+function report(){
+  modal('导出分析报告','<p>'+esc($('sample').value)+' · '+esc($('channel').value)+' · '+scopeLabel()+'</p><p>PDF 与 HTML 包含当前图形、统计和结论。Excel 包含区间内的测点明细、原始值及导入映射。</p><div class=row><button id="exportPdf" class=primary onclick="saveReport(\'pdf\')">导出 PDF</button><button onclick="saveReport(true)">导出 Excel</button><button onclick="saveReport(false)">导出 HTML</button></div>')
+}
 function saveReport(excel){let info=[['测厚测试报告',new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],['数据质量',$('quality').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
+if(excel==='pdf')return htmlReport(info,true)
 if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
 sheets.push(['导入映射',[['批次','文件','列甲','列乙','原始单位','换算方式','基准','设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.invalid,g.filtered])]]);for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
 blob=xlsx(sheets)
 }else{blob=new Blob([htmlReport(info)],{type:'text/html;charset=utf-8'})}
-let filename='测厚分析报告'+(excel?'.xlsx':'.html');
+let filename=$('sample').value.replace(/[\\/:*?"<>|]/g,'_').slice(0,70)+' · 测厚分析报告'+(excel?'.xlsx':'.html');
 if(window.parent!==window&&typeof window.parent.saveWorkspaceFile==='function'){window.parent.saveWorkspaceFile(blob,filename)}else{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}$('modal').close()}
 function xlsx(sheets){
 const ns='http://schemas.openxmlformats.org/',rel=ns+'officeDocument/2006/relationships',main=ns+'spreadsheetml/2006/main',type='application/vnd.openxmlformats-officedocument.spreadsheetml.',rels=s=>'<Relationships xmlns="'+ns+'package/2006/relationships">'+s+'</Relationships>',link=(i,k,t)=>'<Relationship Id="rId'+i+'" Type="'+rel+'/'+k+'" Target="'+t+'"/>',files={}
@@ -18,7 +21,7 @@ function zip(files){let parts=[],central=[],off=0,len=0,enc=new TextEncoder(),sh
 for(let [name,s] of Object.entries(files)){let data=enc.encode(s),n=enc.encode(name),crc=-1;for(let b of data)crc=tab[(crc^b)&255]^(crc>>>8);let common=[20,0,0,0,0,0,0,0,33,0,...long(~crc),...long(data.length),...long(data.length),...short(n.length),0,0],head=new Uint8Array([80,75,3,4,...common,...n]),entry=new Uint8Array([80,75,1,2,20,0,...common,...Array(10).fill(0),...long(off),...n]);parts.push(head,data);central.push(entry);off+=head.length+data.length;len+=entry.length}
 return new Blob([...parts,...central,new Uint8Array([80,75,5,6,0,0,0,0,...short(central.length),...short(central.length),...long(len),...long(off),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 
-function htmlReport(info){
+function htmlReport(info,direct=false){
   const sample=esc(info[2][1]), title=['测量曲线','二维伪彩色图','三维表面图'][mode]
   const used=groups.reduce((sum,g)=>sum+g.t.n,0), invalid=all.reduce((n,p)=>n+Number(p.invalid),0)
   const valid=groups.filter(g=>g.t.n), range=stat(valid.flatMap(g=>[g.t.min,g.t.max]))
@@ -30,7 +33,7 @@ function htmlReport(info){
   const cells=r=>r.map(x=>'<td>'+esc(x)+'</td>').join('')
   const body=rows.map(([batch,...values],i)=>`<tr><th scope="row"><i style="background:${col(i)}"></i>${esc(batch)}</th>${cells(values)}</tr>`).join('')
   const combined=groups.length>1?`<tr class="sum"><th scope="row">合并统计</th>${cells([used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]])}</tr>`:''
-  const settings=[['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']]
+  const settings=[['分析区间',scopeLabel()],['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']]
   const hint=$('hint').textContent.replace(' · 拖动旋转','')
   // Use a consistent image size even when exporting from a narrow screen.
   let image
@@ -48,6 +51,11 @@ function htmlReport(info){
     map:mode?[groups[gridIndex].b,f(groups[gridIndex].t.min),f(groups[gridIndex].t.max)]:null,
     rows:groups.length>1?[...rows,['合并统计',used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]]]:rows,
     combined:groups.length>1
+  }
+  if(direct){
+    const chart=new Image()
+    chart.src=image
+    return downloadPdf(pdfData,chart)
   }
   const serialized=JSON.stringify(pdfData).replaceAll('<','\\u003c')
   return `<!doctype html>
@@ -144,7 +152,7 @@ function buildPdf(data,chart,canvas){
   function lines(s,width,size){
     font(size,false)
     let result=[],line=''
-    for(const ch of String(s)){
+    for(const ch of String(s).match(/-?\d{1,12}(?:\.\d{1,12})?|[\s\S]/gu)||[]){
       if(ch==='\n'||(line&&c.measureText(line+ch).width>width)){
         result.push(line);line=''
       }
@@ -171,7 +179,7 @@ function buildPdf(data,chart,canvas){
   function heading(title,extra=''){
     rect(46,y+3,5,23,blue);text(title,63,y+23,22,navy,true)
     if(extra)text(extra,954,y+22,16,muted,false,525,'right')
-    y+=36
+    y+=33
   }
   function fields(a,n){
     const w=908/n
@@ -186,7 +194,7 @@ function buildPdf(data,chart,canvas){
           text(k,46+j*w,y+16,16,muted)
           v.slice(off,off+count).forEach((s,h)=>text(s,46+j*w,y+42+h*25,18,navy,false,w-8))
         })
-        y+=36+count*25;off+=count
+        y+=29+count*25;off+=count
       }
     }
   }
@@ -199,12 +207,12 @@ function buildPdf(data,chart,canvas){
     text(k,x+10,y+27,16,muted)
     text(v+(i===5?' 个':' μm'),x+10,y+60,21,navy,true,123)
   })
-  y+=103;text(data.counts,46,y,17,muted,false,906);y+=14
-  const notes=lines(data.summary,862,18)
+  y+=101;text(data.counts,46,y,17,muted,false,906);y+=14
+  const notes=lines(data.summary,866,17)
   ensure(72+notes.length*26)
-  rect(46,y,908,58+notes.length*26,'#edf5ff');rect(46,y,5,58+notes.length*26,blue)
-  text('测试结论',65,y+29,19,blue,true);y+=57
-  notes.forEach(s=>{text(s,65,y);y+=26});y+=13
+  rect(46,y,908,54+notes.length*26,'#edf5ff');rect(46,y,5,54+notes.length*26,blue)
+  text('测试结论',65,y+29,19,blue,true);y+=53
+  notes.forEach(s=>{text(s,65,y,17);y+=26});y+=13
   ensure(440)
   heading(data.title,'厚度单位  μm')
   if(data.map){
@@ -247,8 +255,8 @@ function buildPdf(data,chart,canvas){
       y+=h;off+=count;rect(46,y-1,908,1,'#dce5f0')
     }
   })
-  y+=13;const desc=lines(data.note,902,16)
-  ensure(170+desc.length*23);heading('分析参数与计算说明');fields(data.settings,3)
+  y+=9;const desc=lines(data.note,902,16)
+  ensure(205+desc.length*23);heading('分析参数与计算说明');fields(data.settings,3)
   desc.forEach(s=>{ensure(25);text(s,46,y+17,16,muted);y+=23})
   finish()
   const chunks=[],offsets=[0],enc=new TextEncoder()
@@ -271,17 +279,20 @@ function buildPdf(data,chart,canvas){
   write('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
   return new Blob(chunks,{type:'application/pdf'})
 }
-async function downloadPdf(data){
+async function downloadPdf(data,preview){
   const btn=document.querySelector('#exportPdf')
   btn.disabled=true;btn.textContent='正在生成…'
   try{
-    const chart=document.querySelector('.plot img')
+    const chart=preview||document.querySelector('.plot img')
     await chart.decode()
     const pdf=buildPdf(data,chart,document.createElement('canvas'))
     const a=document.createElement('a')
     a.href=URL.createObjectURL(pdf)
     a.download=data.fields[0][1].replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+' · 测厚测试报告.pdf'
-    document.body.appendChild(a);a.click();a.remove()
+    if(preview&&window.parent!==window&&typeof window.parent.saveWorkspaceFile==='function'){
+      window.parent.saveWorkspaceFile(pdf,a.download)
+    }else{document.body.appendChild(a);a.click();a.remove()}
+    if(preview)btn.closest('dialog')?.close()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
   }catch(e){alert('PDF 生成失败，请用最新版 Edge 或 Chrome 打开完整报告后重试。')}
   finally{btn.disabled=false;btn.textContent='导出 PDF'}

@@ -15,3 +15,16 @@ main{width:min(100%,1580px);padding:26px 30px 32px;margin:0 auto;flex:1}h1,h2,p{
 #moduleView:has(.module-frame:not([hidden])) .module-heading{display:none}
 #moduleView:has(.module-frame:not([hidden])) .module-frame{height:clamp(480px,calc(100dvh - 135px),1800px)}
 @media(max-width:720px){#moduleView:has(.module-frame:not([hidden])) .module-frame{height:clamp(440px,calc(100dvh - 174px),1200px)}}
+
+#openTabs{position:relative;display:flex;align-items:center;gap:8px;overflow-x:auto;background:#fff;padding:7px 22px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:14px}
+#openTabs span{color:var(--muted);margin-right:4px}
+#openTabs .filter{flex:none;padding:5px 12px}
+#openTabs a[aria-current]{color:#1654ce;background:#ebf2ff;border-color:#adc7ff}
+body:has(#openTabs:not([hidden])) .live-status{display:none}
+body.expanded .sidebar,body.expanded footer{display:none}
+body.expanded .shell{grid-template-columns:minmax(0,1fr)}
+body.expanded main{padding:0}
+body.expanded #moduleView .module-frame:not([hidden]){height:calc(100dvh - 116px);border:0;border-radius:0;min-height:380px}
+#focusMode{white-space:nowrap}
+@media(max-width:720px){#openTabs{padding:6px 10px}.topbar .crumb{min-width:0}.crumb #currentCrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#focusMode{padding:5px 8px;font-size:13px}.top-right{flex-shrink:0}}
+@media(max-width:440px){.crumb .chevron,#currentCrumb{display:none}}

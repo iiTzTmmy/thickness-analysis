@@ -7,6 +7,13 @@
 
 /* 模块内布局，与工作台组件的浅蓝风格保持一致；单独打开也可使用。 */
 body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;position:sticky;top:0;z-index:5}nav,main{width:100%;max-width:none}nav{height:auto;min-height:58px;padding:11px 15px}main{padding:17px 0 10px}.box{margin-top:14px}h1{font-size:21px}.number{font-size:clamp(23px,2.2vw,29px)}canvas{height:340px}#chart:fullscreen canvas{height:calc(100vh - 180px)}dialog{max-height:90vh;overflow:auto}.tools select{min-width:105px}.tools{gap:12px}@media(max-width:620px){canvas{height:285px}nav{gap:8px;padding:10px}nav img{width:25px;height:25px}nav strong{font-size:15px}.metrics{margin-top:13px}.box{padding:12px}}
+#zone{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:14px;font-size:14px;color:#536888}
+#zone input{width:100px;padding:6px 9px}#zone button,#inspect{padding:6px 11px}
+#scope{color:#145aba;font-weight:600}#selection{position:absolute;inset:28px auto 32px 0;pointer-events:none;background:#2465ef20;border-inline:1px solid #2265f5}
+#inspect{margin-left:auto;color:#155dbb;background:#eff5ff}#inspect.warn{background:#fff0e8;color:#b43f15}
+#detail tr:hover{background:#f1f6ff}#mapping summary{overflow-wrap:anywhere}
+#chart:fullscreen canvas{height:calc(100vh - 290px)}
+@media(max-width:620px){#zone input{width:80px}#zone{gap:6px}#chart:fullscreen{overflow:auto}}
 </style><link rel="stylesheet" href="../../module-theme.css"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
 <header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><strong>测厚分析</strong><p class="module-subtitle">厚度统计 · 曲线和表面图 · 测量报告</p></div><div class=grow></div><button class=plain onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav></header>
 <main>
@@ -14,8 +21,9 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label><button class=plain onclick="manage()" data-i="files">数据管理</button></div>
 <div class=metrics id=stats></div><div id=quality class="box" style="padding:12px 18px;font-size:14px;color:#526883" role=status></div>
 <section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
-<label class=inline style="margin-top:12px"><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
+<div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><button id=inspect></button></div>
+<div class=row style="margin-top:12px"><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><span class=grow></span><small id=guide>横向拖选曲线，按原始序号重新统计</small></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
 <div class=bottom><section class=box><div class=row><h2>重复测量对比</h2><div class=grow></div><small>单位　μm</small></div><div class=scroll id=compare></div></section>
 <section class=box><div class=row><span style="color:#2465ef" data-i="doc"></span><h2>测试结论</h2></div><p id=result></p></section></div>
-<section class=box><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../app.js"></script><script src="../../export.js"></script></html>
+<section class=box><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option><option>仅超限点</option><option>仅无效点</option><option>仅纳入统计</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../app.js?v=range2"></script><script src="../../export.js?v=range2"></script></html>
