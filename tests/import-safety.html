@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>工作台导入保护回归</title><h1>工作台导入保护回归</h1><p id="result">运行中</p><pre id="log"></pre><div id="frames"></div>
+<script>
+(async()=>{
+const log=document.getElementById('log'),result=document.getElementById('result');let pass=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function assert(x,m){if(!x)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'}
+async function wait(test){for(let i=0;i<100;i++){if(test())return;await sleep(50)}throw Error('条件超时')}
+async function frame(mod){const f=document.createElement('iframe');f.width=1000;f.height=550;const ready=new Promise(r=>f.onload=r);f.src='../modules/'+mod+'/index.html';document.getElementById('frames').append(f);await ready;const w=f.contentWindow,d=f.contentDocument;await wait(()=>d.querySelector('.measurement-drop-overlay'));return {w,d,el:id=>d.getElementById(id)}}
+function transfer(ctx,files){const t=new ctx.w.DataTransfer();for(const [name,body] of files)t.items.add(new ctx.w.File([body],name,{type:'text/csv'}));return t}
+function drop(ctx,files){const dt=transfer(ctx,files);const ev=new ctx.w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt});ctx.d.dispatchEvent(ev);return ev.defaultPrevented}
+function pick(ctx,id,files){const dt=transfer(ctx,files);ctx.el(id).files=dt.files;ctx.el(id).dispatchEvent(new ctx.w.Event('change',{bubbles:true}))}
+const csv='测点编号,厚度(mm)\n1,0.500\n2,0.501\n3,0.502';
+const xyz='X(mm),Y(mm),Z(mm)\n0,0,1\n1,0,1.001\n0,1,1.002\n1,1,1.004';
+const profile='X(mm),Z(μm)\n'+Array.from({length:300},(_,i)=>(i*.01).toFixed(2)+','+(i<150?2:22)).join('\n');
+try{
+ const r=await frame('repeatability');
+ r.el('demo').click();assert(r.el('source').textContent.includes('模拟示例'),'重复性示例正常');
+ const dt=transfer(r,[['a.csv',csv]]);
+ r.d.dispatchEvent(new r.w.DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:dt}));
+ assert(!r.d.querySelector('.measurement-drop-overlay').hidden,'文件拖入显示提示');
+ assert(drop(r,[['a.csv',csv]]),'拖放事件防止浏览器打开文件');
+ await wait(()=>r.el('source').textContent==='1 个导入文件');
+ assert(r.el('maps').textContent.includes('a.csv')&&r.el('stats').textContent.includes('501.000'),'真实首批替换示例，统计正确');
+ pick(r,'fileInput',[['b.csv',csv]]);
+ await wait(()=>r.el('source').textContent==='2 个导入文件');
+ assert(r.el('maps').textContent.includes('a.csv')&&r.el('maps').textContent.includes('b.csv'),'文件选择默认追加，已有批次保留');
+ const before=r.el('stats').textContent;
+ drop(r,[['bad.csv','错误']]);await wait(()=>r.el('importStatus').textContent.includes('全部失败'));
+ assert(r.el('source').textContent==='2 个导入文件'&&r.el('stats').textContent===before,'失败的导入保留原数据与统计');
+ drop(r,[['wrong.pdf','fake']]);assert(r.d.querySelector('.measurement-drop-message').textContent.includes('不支持'),'非 CSV/TXT/TSV 文件拒绝');
+ r.el('importMode').value='replace';let calls=0;r.w.confirm=()=>{calls++;return false};
+ drop(r,[['c.csv',csv]]);await sleep(100);assert(calls===1&&r.el('source').textContent==='2 个导入文件','替换确认取消不丢数据');
+ r.el('demo').click();r.el('clear').click();assert(calls===3&&r.el('source').textContent==='2 个导入文件','实测数据示例及清空取消保护');
+ calls=0;r.w.confirm=()=>++calls===1;drop(r,[['c.csv',csv],['bad.csv','错误']]);await wait(()=>r.el('importStatus').textContent.includes('已取消替换'));
+ assert(calls===2&&r.el('source').textContent==='2 个导入文件','部分读取失败时二次确认，取消保留');
+ r.w.confirm=()=>true;drop(r,[['replacement.csv',csv]]);await wait(()=>r.el('source').textContent==='1 个导入文件');
+ assert(r.el('maps').textContent.includes('replacement.csv')&&!r.el('maps').textContent.includes('a.csv'),'确认替换正确');
+ r.el('min').value='10';r.el('max').value='5';r.el('calculate').click();
+ assert(r.el('csvSummary').disabled,'筛选参数无效时禁止导出旧结果');
+ r.el('importMode').value='append';drop(r,[['rejected.csv',csv]]);await wait(()=>r.el('importStatus').textContent.includes('本次未导入'));
+ assert(r.el('source').textContent==='1 个导入文件','无效筛选参数不接纳新批次');
+ r.el('clear').click();assert(r.el('source').textContent==='未导入数据'&&r.el('summary').querySelector('tbody').rows.length===0&&r.el('csvSummary').disabled,'即使筛选设置无效也能安全清空结果');
+
+ const s=await frame('step');
+ drop(s,[['step.csv',profile]]);await wait(()=>s.el('fileList').textContent.includes('step.csv'));
+ assert(s.el('importStatus').textContent.includes('300 行'),'段差拖放导入可用');
+ const evt=new s.w.Event('beforeunload',{cancelable:true});s.w.dispatchEvent(evt);assert(evt.defaultPrevented,'段差离开保护');
+ s.w.confirm=()=>false;s.el('clear').click();
+ assert(s.el('fileList').textContent.includes('step.csv'),'段差取消清空');
+ const q=await frame('roughness');q.el('demo').click();
+ drop(q,[['rough.csv',profile]]);await wait(()=>q.el('source').textContent==='1 个文件');
+ assert(q.el('fileSelect').options.length===1&&q.el('fileSelect').textContent.includes('rough.csv'),'粗糙度真实数据替换模拟示例');
+ q.w.confirm=()=>false;q.el('clear').click();q.el('demo').click();
+ assert(q.el('fileSelect').textContent.includes('rough.csv'),'粗糙度示例和清空误操作保护');
+ const qevt=new q.w.Event('beforeunload',{cancelable:true});q.w.dispatchEvent(qevt);assert(qevt.defaultPrevented,'粗糙度离开保护');
+ const p=await frame('flatness');p.w.confirm=()=>true;
+ drop(p,[['plane.csv',xyz]]);await wait(()=>p.el('input').value.includes('1.004'));
+ assert(p.el('input').value===xyz,'平面度拖入真实 XYZ');
+ let old=p.el('input').value;
+ drop(p,[['a.csv',xyz],['b.csv',xyz]]);assert(p.d.querySelector('.measurement-drop-message').textContent.includes('只支持一个')&&p.el('input').value===old,'平面度多文件拒绝且不覆盖');
+ drop(p,[['bad.csv','bad']]);await wait(()=>p.d.querySelector('.measurement-drop-message').textContent.includes('原数据保留'));
+ assert(p.el('input').value===old,'平面度无效文件保留旧数据');
+ p.w.confirm=()=>false;p.el('clear').click();p.el('demo').click();assert(p.el('input').value===old,'平面度清空示例保护');
+ result.textContent='全部通过：'+pass+' 项';
+}catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})();
+</script>
+</html>

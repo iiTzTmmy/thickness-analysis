@@ -142,3 +142,9 @@ html[data-workspace-module="data-dashboard"] td.edit-coord .coord-input{display:
 html[data-workspace-module="data-dashboard"] td.edit-coord .coord-input+.coord-input{margin-top:4px}
 html[data-workspace-module="data-dashboard"] .cell-input:focus-visible{outline:2px solid var(--ui-primary);outline-offset:0}
 html[data-workspace-module="data-dashboard"]:not(.in-workbench) body{padding:16px!important}
+
+/* Shared local file-drop feedback. Overlay is non-interactive and never steals focus. */
+.measurement-drop-hint{font-size:12px;color:#627790;margin:8px 0 4px;line-height:1.5}
+.measurement-drop-message{color:#995915;background:#fff4df;border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+.measurement-drop-overlay{position:fixed;inset:12px;z-index:9999;display:grid;place-items:center;border:3px dashed #2465ef;border-radius:14px;background:#eaf1fff2;color:#184fb5;font-size:clamp(18px,3vw,30px);font-weight:700;pointer-events:none}
+.measurement-drop-overlay[hidden],.measurement-drop-message[hidden]{display:none!important}
