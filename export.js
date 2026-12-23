@@ -1,7 +1,7 @@
 function report(){modal('导出分析报告','<p>导出当前样品、通道与批次。Excel 包含参数、统计和全部测点明细，HTML 包含统计摘要、测试结论、当前图形和批次对比，可离线查看并直接导出 PDF。</p><div class=row><button onclick="saveReport(true)">导出 Excel 工作簿</button><button onclick="saveReport(false)">导出 HTML 报告</button></div>')}
-function saveReport(excel){let info=[['测厚测试报告',new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
+function saveReport(excel){let info=[['测厚测试报告',new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],['数据质量',$('quality').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
 if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
-for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
+sheets.push(['导入映射',[['批次','文件','列甲','列乙','原始单位','换算方式','基准','设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.invalid,g.filtered])]]);for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
 blob=xlsx(sheets)
 }else{blob=new Blob([htmlReport(info)],{type:'text/html;charset=utf-8'})}
 let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='测厚分析报告'+(excel?'.xlsx':'.html');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);$('modal').close()}
@@ -29,20 +29,20 @@ function htmlReport(info){
   const cells=r=>r.map(x=>'<td>'+esc(x)+'</td>').join('')
   const body=rows.map(([batch,...values],i)=>`<tr><th scope="row"><i style="background:${col(i)}"></i>${esc(batch)}</th>${cells(values)}</tr>`).join('')
   const combined=groups.length>1?`<tr class="sum"><th scope="row">合并统计</th>${cells([used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]])}</tr>`:''
-  const settings=[['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）']]
+  const settings=[['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']]
   const hint=$('hint').textContent.replace(' · 拖动旋转','')
   // Use a consistent image size even when exporting from a narrow screen.
   let image
   const oldStyle=cv.style.cssText
   try{
-    cv.style.cssText='position:fixed;left:-5000px;top:0;width:1024px!important;height:340px!important;max-width:none!important'
-    draw()
+    cv.style.cssText='position:fixed;left:-5000px;top:0;width:1280px!important;height:425px!important;max-width:none!important'
+    draw(2)
     image=cv.toDataURL('image/png')
   }finally{cv.style.cssText=oldStyle;draw()}
   const pdfData={
     date:'生成时间  '+info[0][1],source:info[1][1],fields:badges,metrics:metrics.map(m=>m.slice(0,2)),
     counts:'总测点 '+total(all.length)+'     纳入统计 '+total(used)+'     已剔除 '+total(all.length-used)+'     最小值 '+f(range.min)+' μm     最大值 '+f(range.max)+' μm',
-    summary:$('result').textContent,title,hint,headers,settings,note:'标准差采用样本标准差。重复性按纳入统计的测点计算，动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
+    summary:$('result').textContent,title,hint,headers,settings,note:'标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
     legend:[...groups.map((g,i)=>[g.b,col(i)]),['异常点','#ef7625']],
     map:mode?[groups[gridIndex].b,f(groups[gridIndex].t.min),f(groups[gridIndex].t.max)]:null,
     rows:groups.length>1?[...rows,['合并统计',used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]]]:rows,
@@ -120,7 +120,7 @@ ${!mode&&!valid.length?'<p>没有有效测点。</p>':''}<div class="plot"><img 
 <section><div class="split"><h2>重复测量对比</h2><span class="muted">厚度与偏差单位　μm</span></div>
 <div class="scroll"><table><thead><tr>${headers.map(n=>'<th scope="col">'+esc(n)+'</th>').join('')}</tr></thead><tbody>${body}${combined}</tbody></table></div></section>
 <section><h2>分析参数与计算说明</h2><dl class="params">${fields(settings)}</dl>
-<p class="muted note">标准差采用样本标准差。重复性按纳入统计的测点计算，动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。</p></section>
+<p class="muted note">标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。</p></section>
 </article><footer><span>测厚分析台 · ${sample}</span><span>离线报告 · 图表为导出时的快照</span></footer></main>
 <script>
 ${buildPdf.toString()}

@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const app=fs.readFileSync('app.js','utf8'), exportJs=fs.readFileSync('export.js','utf8');
+const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',selectedIndex:0,checked:true,innerHTML:'',textContent:'',style:{},getContext:()=>({})});return nodes.get(id)};
+const c=vm.createContext({document:{getElementById:node,querySelectorAll:()=>[],},console,TextEncoder,Blob,URL,Number,Math,Set,Map});
+vm.runInContext(app.replace(/examples\(\);new ResizeObserver\(draw\).observe\(cv\)\s*$/,''),c);
+vm.runInContext(exportJs,c);
+let result=vm.runInContext(`
+const rawValues=['0.499','0.500','0.501','0.502','0.503','0.501','-2147.48365'];
+const codeList=parseCodes(deviceCodes.mm);
+const badValues=rawValues.map(v=>measurementNumber(v,codeList)*1000);
+const sampleGroup=analyze({a:badValues.map((v,i)=>({v,i:i+1,original:rawValues[i]}))});
+const unitChecks=[measurementNumber('-2147483.65',parseCodes(deviceCodes['μm'])),measurementNumber('-2147483647',parseCodes(deviceCodes.nm)),measurementNumber('-2147.48365',[]),measurementNumber('  ',[]),measurementNumber('0',[])];
+const detail=point(sampleGroup,sampleGroup.a[6]);let thrown=false;try{parseCodes('12,abc')}catch(e){thrown=true}
+({n:sampleGroup.t.n,mean:sampleGroup.t.m,sd:sampleGroup.t.sd,range:sampleGroup.t.r,invalid:sampleGroup.invalid,filtered:sampleGroup.filtered,unitChecks,detail,thrown})
+`,c);
+assert.equal(result.n,6);assert.ok(Math.abs(result.mean-501)<1e-8);assert.ok(Math.abs(result.sd-1.41421356237)<1e-8);assert.equal(result.range,4);assert.equal(result.invalid,1);assert.equal(result.filtered,0);assert.ok(Number.isNaN(result.unitChecks[0]));assert.ok(Number.isNaN(result.unitChecks[1]));assert.equal(result.unitChecks[2],-2147.48365);assert.ok(Number.isNaN(result.unitChecks[3]));assert.equal(result.unitChecks[4],0);assert.equal(result.detail[2],'无效');assert.equal(result.detail[7],'-2147.48365');assert.ok(result.thrown);
+vm.runInContext(`files=[{name:'A.csv',h:0,a:[['厚度(mm)','X','Y']]},{name:'B.csv',h:0,a:[['Y','厚度(mm)','X']]},{name:'C.csv',h:0,a:[['厚度(mm)','厚度(mm)','X','Y']]}];`,c)
+for(let i=0;i<3;i++){for(let key of ['v','v2','s','c','run','x','y','unit','formula','base','code','ch']){node(key+i).selectedIndex=0;node(key+i).value=''}};
+node('v0').selectedIndex=0;node('x0').selectedIndex=2;node('y0').selectedIndex=3;node('unit0').value='mm';node('code0').value='-2147.48365';node('ch0').value='CH1';vm.runInContext('syncMapping(0)',c);
+assert.equal(node('v1').selectedIndex,1);assert.equal(node('x1').selectedIndex,3);assert.equal(node('y1').selectedIndex,1);assert.equal(node('unit1').value,'mm');assert.equal(node('code1').value,'-2147.48365');assert.equal(node('ch1').value,'CH1');assert.ok(node('syncStatus').textContent.includes('C.csv'));
+console.log('PASS raw device error codes (mm, μm, nm), valid zero, 6 point sample mean/SD/range, original values, duplicate-header safe mapping');

@@ -9,9 +9,9 @@
 <main>
 <div class=row><h1>数据分析</h1><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button></div>
 <div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label><button class=plain onclick="manage()" data-i="files">数据管理</button></div>
-<div class=metrics id=stats></div>
+<div class=metrics id=stats></div><div id=quality class="box" style="padding:12px 18px;font-size:14px;color:#526883" role=status></div>
 <section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
-<div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
+<label class=inline style="margin-top:12px"><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
 <div class=bottom><section class=box><div class=row><h2>重复测量对比</h2><div class=grow></div><small>单位　μm</small></div><div class=scroll id=compare></div></section>
 <section class=box><div class=row><span style="color:#2465ef" data-i="doc"></span><h2>测试结论</h2></div><p id=result></p></section></div>
 <section class=box><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
