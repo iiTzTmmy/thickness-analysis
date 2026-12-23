@@ -112,15 +112,44 @@
   function refreshOpenTabs(){
     const strip=$('openTabs')
     strip.hidden=frames.size===0
-    strip.replaceChildren(el('span','', '已打开'))
+    strip.replaceChildren(el('span','tabs-caption','已打开 '+frames.size))
     for(const id of frames.keys()){
-      const link=el('a','filter',modules.find(m=>m.id===id).name)
+      const m=modules.find(m=>m.id===id)
+      const tab=el('div','open-tab')
+      const link=el('a','tab-link',m.name)
       link.href='#'+id
       if(active===id)link.setAttribute('aria-current','page')
-      strip.append(link)
+      const close=el('button','tab-close','×')
+      close.type='button'
+      close.title='关闭 '+m.name+'（清除该模块工作区）'
+      close.setAttribute('aria-label','关闭 '+m.name)
+      close.onclick=()=>closeTab(id)
+      tab.append(link,close)
+      strip.append(tab)
     }
-    const selected=strip.querySelector('[aria-current]')
-    if(selected)strip.scrollLeft=Math.max(0,selected.offsetLeft-strip.clientWidth/2)
+    const selected=strip.querySelector('[aria-current]')?.parentElement
+    if(selected){
+      const s=strip.getBoundingClientRect(),t=selected.getBoundingClientRect()
+      if(t.left<s.left)strip.scrollLeft-=s.left-t.left+8
+      else if(t.right>s.right)strip.scrollLeft+=t.right-s.right+8
+    }
+  }
+  function closeTab(id){
+    const frame=frames.get(id)
+    if(!frame)return
+    const m=modules.find(m=>m.id===id)
+    if(!confirm('关闭「'+m.name+'」？该模块尚未导出的数据、设置与分析结果将被清除，其他模块不受影响。'))return
+    const opened=[...frames.keys()],i=opened.indexOf(id)
+    frames.delete(id)
+    frame.remove()
+    if(active===id){
+      const next=opened[i+1]||opened[i-1]||'overview'
+      // Replace the closed route so Back does not immediately recreate it.
+      history.replaceState(null,'','#'+next)
+      route()
+    }else refreshOpenTabs()
+    const target=$('openTabs').querySelector('[aria-current]')||$('openTabs').querySelector('a')||$('sidebarToggle')
+    target.focus()
   }
   function route(){let requested=location.hash.slice(1)||'overview';let m=modules.find(x=>x.id===requested);let id=m?m.id:'overview';if(requested!==id&&requested!=='overview')history.replaceState(null,'','#overview');active=id;
     $('overview').hidden=!!m;$('moduleView').hidden=!m;$('openDirect').hidden=!m||m.status!=='ready';$('currentCrumb').textContent=m?m.name:'总览';document.title=m?m.name+' · 数据分析工作台':'数据分析工作台';for(const a of nav.querySelectorAll('[data-route]')){if(a.dataset.route===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}

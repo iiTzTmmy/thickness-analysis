@@ -2,17 +2,58 @@
 const C=window.RepeatabilityCore,$=id=>document.getElementById(id),palette=['#2465ef','#0f9a80','#9555ce','#d87e29','#167ea8','#d54d7b','#70849c'];
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>Number.isFinite(v)?v.toFixed(3):'—',reasonText={missing:'缺值/非数字',device:'设备无效码',range:'超出范围',mad:'MAD 离群'};
-let files=[],results=[],failures=[],demo=false,offsets=new Map(),bounds=null,version=0,reading=false;
+let files=[],results=[],failures=[],demo=false,offsets=new Map(),bounds=null,version=0,reading=false,selected=new Set();
 function text(id,v){$(id).textContent=v}
 function status(msg){text('importStatus',msg)}
 function save(blob,name){if(window.parent!==window){try{if(typeof window.parent.saveWorkspaceFile==='function'){window.parent.saveWorkspaceFile(blob,name);return}}catch{}}let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 function options(headers,value,none='请选择测量列'){return '<option value="-1">'+E(none)+'</option>'+headers.map((h,i)=>'<option value="'+i+'" '+(value===i?'selected':'')+'>'+E((i+1)+' · '+(h||'空表头'))+'</option>').join('')}
-function renderMaps(){const container=$('maps');container.innerHTML=files.map((r,i)=>{let h=C.columns(r),u=C.selectedUnit(r),det=C.unitFromHeader(h[r.col]);return '<section class="map"><h3>'+E(r.name)+'</h3><div class="fields"><label>表头记录号（0=无表头）<input type="number" min="0" max="'+(r.rows.length-1)+'" data-i="'+i+'" data-k="header" value="'+(r.header+1)+'"></label><label>测量列<select data-i="'+i+'" data-k="col">'+options(h,r.col)+'</select></label><label>输入单位<select data-i="'+i+'" data-k="unit">'+['auto','mm','μm','nm'].map(k=>'<option value="'+k+'" '+(r.unit===k?'selected':'')+'>'+E(k==='auto'?'自动：'+u+(det?'（表头）':'（默认）'):k)+'</option>').join('')+'</select></label><label>测点编号（可选）<select data-i="'+i+'" data-k="point">'+options(h,r.point,'不指定（原始序号）')+'</select></label></div>'+(r.col<0?'<p class="map-error">没有唯一可识别的测量列，请手动选择。</p>':'')+'<button data-copy="'+i+'">同步此文件映射</button><details><summary>表头与数据预览</summary><div class="scroll table-preview"><table><thead><tr>'+h.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+r.rows.slice(r.header+1,r.header+4).map(row=>'<tr>'+row.cells.map(x=>'<td>'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>表头源文件行：'+(r.header<0?'无':r.rows[r.header]?.line??'—')+'</small></details></section>'}).join('')+failures.map(f=>'<section class="map"><h3>'+E(f.name)+'</h3><p class="map-error">'+E(f.error)+'</p></section>').join('');
+function refreshBatchTools(){
+  selected=new Set([...selected].filter(r=>files.includes(r)));
+  $('batchTools').hidden=!files.length&&!failures.length;
+  $('selectAllBatches').disabled=!files.length||reading;
+  $('selectAllBatches').checked=!!files.length&&selected.size===files.length;
+  $('selectAllBatches').indeterminate=selected.size>0&&selected.size<files.length;
+  text('batchSelection','已选择 '+selected.size+' / '+files.length+' 个批次');
+  $('removeBatches').disabled=!selected.size||reading;
+  $('dismissFailures').hidden=!failures.length;
+  $('dismissFailures').disabled=reading;
+  for(const box of $('maps').querySelectorAll('[data-select-batch]')){
+    box.checked=selected.has(files[+box.dataset.selectBatch]);box.disabled=reading;
+    box.closest('.map').classList.toggle('selected',box.checked);
+  }
+}
+function renderMaps(){const container=$('maps');container.innerHTML=files.map((r,i)=>{let h=C.columns(r),u=C.selectedUnit(r),det=C.unitFromHeader(h[r.col]);return '<section class="map"><label class="map-title"><input type="checkbox" data-select-batch="'+i+'" aria-label="选择批次 '+E(r.name)+'"><span class="batch-name">'+E(r.name)+'</span></label><div class="fields"><label>表头记录号（0=无表头）<input type="number" min="0" max="'+(r.rows.length-1)+'" data-i="'+i+'" data-k="header" value="'+(r.header+1)+'"></label><label>测量列<select data-i="'+i+'" data-k="col">'+options(h,r.col)+'</select></label><label>输入单位<select data-i="'+i+'" data-k="unit">'+['auto','mm','μm','nm'].map(k=>'<option value="'+k+'" '+(r.unit===k?'selected':'')+'>'+E(k==='auto'?'自动：'+u+(det?'（表头）':'（默认）'):k)+'</option>').join('')+'</select></label><label>测点编号（可选）<select data-i="'+i+'" data-k="point">'+options(h,r.point,'不指定（原始序号）')+'</select></label></div>'+(r.col<0?'<p class="map-error">没有唯一可识别的测量列，请手动选择。</p>':'')+'<button data-copy="'+i+'">同步此文件映射</button><details><summary>表头与数据预览</summary><div class="scroll table-preview"><table><thead><tr>'+h.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+r.rows.slice(r.header+1,r.header+4).map(row=>'<tr>'+row.cells.map(x=>'<td>'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><small>表头源文件行：'+(r.header<0?'无':r.rows[r.header]?.line??'—')+'</small></details></section>'}).join('')+failures.map(f=>'<section class="map"><h3>'+E(f.name)+'</h3><p class="map-error">'+E(f.error)+'</p></section>').join('');
+refreshBatchTools();
 }
 function syncMapping(i){let from=files[i],ok=0,skip=[];if(from.col<0){status('先选定测量列再同步。');return}for(let [j,to] of files.entries()){if(j===i)continue;let col=C.matchHeader(from,to,from.col),point=from.point<0?-1:C.matchHeader(from,to,from.point);let src=C.selectedUnit(from),explicit=C.unitFromHeader(C.columns(to)[col]);if(col<0||(from.point>=0&&point<0)||(explicit&&explicit!==src)){skip.push(to.name);continue}to.col=col;to.point=point;to.unit=explicit?'auto':from.unit;ok++}status('已同步 '+ok+' 个匹配文件'+(skip.length?'；请单独核对 '+skip.join('、'):''));}
-$('maps').addEventListener('change',e=>{let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}r.header=n;r.col=C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
+$('maps').addEventListener('change',e=>{
+if(e.target.hasAttribute('data-select-batch')){
+  const r=files[+e.target.dataset.selectBatch];if(!r||reading)return;
+  if(e.target.checked)selected.add(r);else selected.delete(r);
+  refreshBatchTools();return;
+}
+let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}r.header=n;r.col=C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
 if($('sync').checked&&k!=='header')syncMapping(i);renderMaps();calculate()});
 $('maps').addEventListener('click',e=>{let b=e.target.closest('[data-copy]');if(b){syncMapping(+b.dataset.copy);renderMaps();calculate()}});
+$('selectAllBatches').onchange=()=>{if(reading)return;selected=$('selectAllBatches').checked?new Set(files):new Set();refreshBatchTools()};
+$('removeBatches').onclick=()=>{
+  if(reading||!selected.size)return;
+  const keep=files.filter(r=>!selected.has(r)),count=files.length-keep.length;
+  if(!count)return;
+  if(keep.length){try{parseOptions()}catch(e){status('暂不能移除：'+e.message);return}}
+  if(!confirm('从当前工作区移除选中的 '+count+' 个批次？剩余批次将重新统计，原始文件不会被删除。'))return;
+  files=keep;selected.clear();
+  if(!files.length)demo=false;
+  text('source',files.length?(demo?'模拟示例（非实测）':files.length+' 个导入文件'):'未导入数据');
+  $('series').value='';
+  status('已移除 '+count+' 个批次；剩余 '+files.length+' 个批次。');
+  renderMaps();calculate();
+};
+$('dismissFailures').onclick=()=>{
+  if(reading)return;
+  if(files.length){try{parseOptions()}catch(e){status('暂不能清除记录：'+e.message);return}}
+  failures=[];renderMaps();calculate();status('已清除读取失败记录；导入成功的批次未改变。');
+};
 function parseOptions(){let min=$('min').value.trim()===''?NaN:Number($('min').value),max=$('max').value.trim()===''?NaN:Number($('max').value),k=Number($('madK').value),extra=$('extra').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean).map(C.number);if((Number.isFinite(min)&&Number.isFinite(max)&&min>max)||!Number.isFinite(k)||k<=0||extra.some(v=>!Number.isFinite(v)))throw Error('请核对有效范围、MAD 倍数和额外无效码。');return {min,max,madK:k,extra,device:$('device').checked,mad:$('mad').checked}}
 function calculate(){let o;if(files.length){try{o=parseOptions()}catch(e){text('quality',e.message+' 当前仍显示上一次有效计算，修正设置后可导出。');for(const id of ['csvSummary','csvDetail','png','align','unalign'])$(id).disabled=true;return}}results=files.length?files.map(r=>C.analyze(r,o)):[];offsets.clear();bounds=null;text('alignStatus','原始采样序号 · 剔除点保留空隙；自动对齐只改变图形横坐标。');$('begin').value='';$('end').value='';renderSummary();renderSeries();draw()}
 function renderSummary(){let active=results.filter(r=>r.stats.n>0),n=active.reduce((a,r)=>a+r.stats.n,0),rows=results.reduce((a,r)=>a+r.rows,0),counts={missing:0,device:0,range:0,mad:0};for(let r of results)for(let k in counts)counts[k]+=r.counts[k];let total=C.stats(active.flatMap(r=>r.points.filter(p=>p.use).map(p=>p.value))),means=C.stats(active.map(r=>r.stats.mean)),unmapped=results.filter(r=>r.unmapped).reduce((a,r)=>a+r.rows,0);
@@ -47,7 +88,7 @@ async function loadFiles(list){
   if(!list.length||reading)return;
   const append=files.length>0&&!demo&&$('importMode').value==='append';
   if(files.length&&!demo&&!append&&!confirm('替换当前重复性数据？请先导出需要保留的结果。'))return;
-  reading=true;const token=++version,previousCount=files.length;
+  reading=true;refreshBatchTools();const token=++version,previousCount=files.length;
   status('正在读取 '+list.length+' 个文件…');
   let next=[],errors=[],count=append?files.reduce((n,r)=>n+r.rows.length-r.header-1,0):0;
   const startingCount=count;
@@ -75,7 +116,7 @@ async function loadFiles(list){
     text('source',files.length+' 个导入文件');
     status((append?'已追加 ':'已读取 ')+next.length+' / '+list.length+' 文件，新增 '+(count-startingCount).toLocaleString()+' 条，当前共 '+files.length+' 个文件'+(errors.length?'；失败 '+errors.length+' 个，请查看下方原因。':'，请核对列与单位。'));
     renderMaps();calculate();
-  }finally{reading=false}
+  }finally{reading=false;refreshBatchTools()}
 }
 $('pick').onclick=()=>$('fileInput').click();
 MeasurementImport.bind({input:$('fileInput'),anchor:$('importStatus'),onFiles:loadFiles});

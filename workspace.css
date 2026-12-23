@@ -52,3 +52,30 @@ body.nav-collapsed:not(.expanded) main{width:100%;max-width:none}
   .sidebar-toggle span{display:none}
 }
 @media(prefers-reduced-motion:reduce){.shell{transition:none}}
+
+/* 模块标签：名称用于切换，独立关闭按钮带有确认保护。 */
+#openTabs .tabs-caption{flex:none;font-size:12px;color:var(--muted);margin-right:3px}
+.open-tab{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:7px;background:white;overflow:hidden;min-height:34px}
+.open-tab:has([aria-current]){border-color:#adc7ff;background:#ebf2ff}
+#openTabs .tab-link{padding:7px 8px 7px 12px;font-size:13px;line-height:18px}
+#openTabs .tab-link[aria-current]{color:#1654ce;background:transparent;font-weight:650}
+.tab-close{border:0;border-radius:5px;background:transparent;color:#8292a8;margin:2px 3px 2px 0;width:28px;height:28px;font-size:20px;line-height:20px}
+.tab-close:hover{background:#ffebeb;color:#be2525}
+.open-tab:focus-within{outline:2px solid #78a3f8;outline-offset:-2px}
+@media(max-width:720px){.tab-close{width:32px;height:32px}}
+/* 长图表与表格滚动时，标签依然可用。 */
+@media(min-width:721px){#openTabs{position:sticky;top:66px;z-index:8}}
+@media(max-width:720px){#openTabs{position:sticky;top:0;z-index:8}}
+/* 桌面分析页使用单层滚动：顶部工具栏与标签常驻，只有模块内部滚动。 */
+@media(min-width:721px){
+  body:has(#moduleView .module-frame:not([hidden])) .shell{height:100dvh;min-height:0;overflow:hidden}
+  body:has(#moduleView .module-frame:not([hidden])) .workspace{min-height:0}
+  body:has(#moduleView .module-frame:not([hidden])) .topbar,
+  body:has(#moduleView .module-frame:not([hidden])) #openTabs{flex:none}
+  body:has(#moduleView .module-frame:not([hidden])) main{display:flex;flex:1;min-height:0;padding-top:10px;padding-bottom:10px}
+  body:has(#moduleView .module-frame:not([hidden])) #moduleView{display:flex;flex:1;min-height:0;min-width:0}
+  body:has(#moduleView .module-frame:not([hidden])) #frames{flex:1;min-width:0;min-height:0}
+  body:has(#moduleView .module-frame:not([hidden])) #moduleView .module-frame:not([hidden]){height:100%;min-height:0;max-height:none}
+  body:has(#moduleView .module-frame:not([hidden])) footer{display:none}
+  body.expanded:has(#moduleView .module-frame:not([hidden])) main{padding:0}
+}

@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>工作台标签及批次管理回归</title><h1>工作台标签及批次管理回归</h1><p id="result">运行中</p><pre id="log"></pre><iframe id="workspace" width="1190" height="750"></iframe>
+<script>
+(async()=>{
+const result=document.getElementById('result'),log=document.getElementById('log'),f=document.getElementById('workspace');
+let pass=0;
+const assert=(x,m)=>{if(!x)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'};
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function wait(test){for(let i=0;i<120;i++){if(test())return;await delay(40)}throw Error('等待条件超时')}
+try{
+f.src='../index.html#repeatability';
+await wait(()=>f.contentDocument?.getElementById('module-repeatability')?.contentDocument?.getElementById('demo'));
+const w=f.contentWindow,d=f.contentDocument,$=id=>d.getElementById(id),r=$('module-repeatability'),rw=r.contentWindow,rd=r.contentDocument,R=id=>rd.getElementById(id);
+await wait(()=>rd.querySelector('.measurement-drop-overlay'));
+R('demo').click();
+assert(R('stats').textContent.includes('1,074'),'重复性示例统计正确');
+w.location.hash='step';
+await wait(()=>$('module-step')?.contentDocument?.getElementById('demo'));
+const step=$('module-step');
+await wait(()=>step.contentDocument.querySelector('.measurement-drop-overlay'));
+step.contentDocument.getElementById('demo').click();
+w.location.hash='repeatability';
+await wait(()=>!r.hidden);
+assert($('module-repeatability')===r&&R('stats').textContent.includes('1,074'),'切换模块保留实例和统计');
+assert(d.querySelectorAll('.open-tab').length===2,'两个已打开模块标签');
+w.confirm=()=>false;
+d.querySelector('[aria-label="关闭 段差分析"]').click();
+assert($('module-step')===step,'取消关闭，保留非当前工作区');
+w.confirm=()=>true;
+d.querySelector('[aria-label="关闭 段差分析"]').click();
+assert(!$('module-step')&&$('module-repeatability')===r&&R('stats').textContent.includes('1,074'),'关闭其他模块不影响当前分析');
+w.location.hash='step';await wait(()=>$('module-step')?.contentDocument?.getElementById('demo'));
+assert($('module-step')!==step,'再次打开已关闭模块创建新工作区');
+d.querySelector('[aria-label="关闭 段差分析"]').click();
+await wait(()=>w.location.hash==='#repeatability'&&!r.hidden);
+assert($('module-repeatability')===r,'关闭当前标签自动返回邻近模块');
+const dt=new rw.DataTransfer();
+for(const [name,body] of [['aaa.csv','测点编号,厚度(mm)\n1,0.5\n2,0.501\n3,0.502'],['bbb.csv','测点编号,厚度(mm)\n1,0.7\n2,0.701\n3,0.702']])dt.items.add(new rw.File([body],name));
+R('fileInput').files=dt.files;R('fileInput').dispatchEvent(new rw.Event('change',{bubbles:true}));
+await wait(()=>R('source').textContent==='2 个导入文件');
+assert(R('stats').textContent.includes('601.000'),'实测两批次平均 601.000 μm');
+rd.querySelector('[data-select-batch="1"]').click();
+assert(R('batchSelection').textContent.includes('1 / 2')&&R('selectAllBatches').indeterminate,'单独选中批次');
+rw.confirm=()=>false;R('removeBatches').click();
+assert(R('source').textContent==='2 个导入文件','取消移除保留原始统计');
+rw.confirm=()=>true;R('removeBatches').click();
+assert(R('source').textContent==='1 个导入文件'&&R('stats').textContent.includes('501.000')&&!R('maps').textContent.includes('bbb.csv'),'移除选中批次，剩余统计正确');
+assert(R('removeBatches').disabled&&R('series').options.length===2,'选中状态与图表选项同步更新');
+R('selectAllBatches').click();assert(R('batchSelection').textContent.includes('1 / 1'),'全选批次');
+R('removeBatches').click();
+assert(R('source').textContent==='未导入数据'&&R('csvSummary').disabled&&R('summary').querySelector('tbody').rows.length===0,'移除最后批次后清理旧统计、图表、导出');
+d.querySelector('[aria-label="关闭 重复性分析"]').click();
+await wait(()=>w.location.hash==='#overview');
+assert($('openTabs').hidden&&$('module-repeatability')===null,'关闭最后标签返回总览');
+result.textContent='全部通过：'+pass+' 项';
+}catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})();
+</script></html>
