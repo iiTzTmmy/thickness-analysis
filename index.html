@@ -1,18 +1,53 @@
-<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>测厚分析台</title><link rel="icon" type="image/svg+xml" sizes="any" href="./probe.svg">
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7fc;color:#162844;font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}header{background:white;border-bottom:1px solid #dee5ef}nav,main{width:min(94%,1530px);margin:auto}nav,.row,.tools,button,.tabs,label.inline,summary{display:flex;align-items:center;gap:10px}nav{height:70px}strong{font-size:21px;letter-spacing:.5px}.grow{flex:1}button,select,input{font:inherit;font-size:14px;color:#344760;border:1px solid #d8e1ee;background:white;border-radius:7px;padding:8px 14px;min-width:0}button,select,summary{cursor:pointer}button{justify-content:center;font-weight:500;white-space:nowrap;gap:7px}button:hover,select:hover{border-color:#91b5fe;color:#165de5}button.primary{background:#2465ef;color:white;border-color:#2465ef}button.primary:hover{background:#164fc9}.plain{border-color:transparent;background:none}.divider{border-left:1px solid #ddd;height:24px;margin:0 8px}svg{vertical-align:middle;flex:none}select{appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M2 5l5 5 5-5' fill='none' stroke='%23556580' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:34px;max-width:250px}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}main{padding:24px 0 42px}.tag{font-size:13px;background:#e6efff;color:#2162d9;border-radius:5px;padding:3px 9px}.box,article{background:white;border:1px solid #e0e7f1;border-radius:12px;box-shadow:0 2px 4px #19376804;min-width:0}.box{margin-top:18px;padding:19px 22px}.tools{padding:15px 20px;gap:20px;flex-wrap:wrap}label,small,.muted{color:#60718b;font-size:14px}small{font-size:13px}.tools select{min-width:140px}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:16px}article{padding:16px 18px}.badge{display:inline-grid;place-items:center;width:30px;height:30px;background:var(--bg);color:var(--c);border-radius:8px}.number{font:600 29px/1.3 "Segoe UI",sans-serif;letter-spacing:-.6px;margin-top:10px}.number small{font-weight:400;margin-left:6px;letter-spacing:0}.tabs{background:#f1f4f9;border-radius:8px;padding:4px;gap:2px}.tabs button{padding:5px 13px;background:none;border:0;color:#617189}.tabs .active{color:#1d61e8;background:white;box-shadow:0 1px 5px #1232}.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:14px;margin:16px 0 6px;color:#495b75}.legend i,td i{display:inline-block;width:17px;height:3px;border-radius:5px;vertical-align:middle;margin-right:6px}.plot{position:relative}canvas{display:block;width:100%;height:clamp(280px,34vh,440px);touch-action:pan-y}#tip,#toast{position:absolute;background:#142844ee;color:white;padding:9px 14px;border-radius:7px;font-size:14px;pointer-events:none;white-space:pre-line;z-index:3}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%)}.bottom{display:grid;grid-template-columns:1.9fr 1fr;gap:18px}.scroll{overflow:auto;max-height:350px}table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px;text-align:right;margin-top:14px}td,th{padding:11px 10px;border-bottom:1px solid #edf1f7}th{background:#f5f8fc;color:#60708a;font-weight:500;position:sticky;top:0}td:first-child,th:first-child{text-align:left}#result{font-size:15px;color:#405471;line-height:1.95;margin-top:12px;white-space:pre-line}dialog{border:none;border-radius:16px;padding:24px;width:min(620px,95vw);color:inherit}dialog::backdrop{background:#10223f66}dialog h2{margin-bottom:16px}dialog p{font-size:15px;margin:12px 0;color:#475d7a}dialog label:not(.inline){display:flex;flex-direction:column;gap:5px}dialog select,dialog input:not([type=checkbox]){width:100%;max-width:none}.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:15px 0}.end{justify-content:flex-end;margin-top:20px}.drop{display:block;width:100%;border:1px dashed #699af1;background:#f3f8ff;color:#175add;padding:26px}input[type=checkbox]{accent-color:#2465ef;width:16px;height:16px}details{margin:12px 0}summary{color:#2562da}button:disabled{opacity:.5}#chart:fullscreen{border-radius:0;margin:0}#chart:fullscreen canvas{height:calc(100vh - 180px)}
-@media(max-width:1150px){.tools{gap:10px}.tools select{min-width:105px}article{padding:13px}.number{font-size:23px}.metrics{gap:8px}.bottom{grid-template-columns:1fr}.tools .grow{display:none}}
-@media(max-width:930px){.metrics{grid-template-columns:repeat(3,1fr)}.row,nav{flex-wrap:wrap}.tools label{flex:1}.tools select{flex:1}.box{padding:14px}.divider{display:none}nav{height:auto;padding:12px 0}.tabs button{padding:6px}.tools label{white-space:nowrap}}
-@media(max-width:620px){.metrics{grid-template-columns:repeat(2,1fr)}nav strong{font-size:17px}button{padding:7px 9px}nav .plain{font-size:0;gap:0}nav{gap:6px}h1{font-size:21px}.tabs{width:100%;justify-content:space-around}.tabs svg{display:none}.tools label{flex-basis:100%}.tools select{max-width:none}.fields{grid-template-columns:1fr}.legend{gap:10px}.number{font-size:24px}main{padding-top:16px}}
-</style>
-<header><nav><img src="./probe.svg" alt="" width="36" height="36"><strong>测厚分析台</strong><div class=grow></div><button class=plain onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav></header>
-<main>
-<div class=row><h1>数据分析</h1><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button></div>
-<div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label><button class=plain onclick="manage()" data-i="files">数据管理</button></div>
-<div class=metrics id=stats></div><div id=quality class="box" style="padding:12px 18px;font-size:14px;color:#526883" role=status></div>
-<section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
-<label class=inline style="margin-top:12px"><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
-<div class=bottom><section class=box><div class=row><h2>重复测量对比</h2><div class=grow></div><small>单位　μm</small></div><div class=scroll id=compare></div></section>
-<section class=box><div class=row><span style="color:#2465ef" data-i="doc"></span><h2>测试结论</h2></div><p id=result></p></section></div>
-<section class=box><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="app.js"></script><script src="export.js"></script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="面向工业精密测量的模块化数据分析工作台">
+<title>数据分析工作台</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="./probe.svg">
+<link rel="stylesheet" href="./workspace.css">
+<script src="./modules.js" defer></script>
+<script src="./workspace.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-content">跳至内容</a>
+<div class="shell">
+  <aside class="sidebar" aria-label="工作台导航">
+    <a class="brand" href="#overview"><img src="./probe.svg" width="39" height="39" alt=""><span><strong>数据分析工作台</strong><small>METROLOGY STUDIO</small></span></a>
+    <div class="side-caption">工作空间</div>
+    <nav id="nav" aria-label="分析模块"></nav>
+    <div class="sidebar-footer"><span class="shield" aria-hidden="true">✓</span><div><strong>本地数据处理</strong><small>当前测厚数据在浏览器内处理，不上传服务器</small></div></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <nav class="crumb" aria-label="当前位置"><a href="#overview">工作台</a><span class="chevron" aria-hidden="true">/</span><span id="currentCrumb" aria-current="page">总览</span></nav>
+      <div class="top-right"><span class="live-status"><i></i> 模块化工作空间</span><a id="openDirect" hidden target="_blank" rel="noopener" class="text-link">独立打开模块 ↗</a></div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <section id="overview" aria-labelledby="overviewTitle">
+        <div class="hero">
+          <div class="hero-copy"><p class="eyebrow">工业测量 · 数据工作空间</p><h1 id="overviewTitle">精密数据，从这里分析。</h1><p class="hero-description">统一管理测量数据、分析流程与测试报告。按任务选择模块，后续新增功能无需改变工作台结构。</p><button class="primary" id="quickStart">开始测厚分析 <span aria-hidden="true">›</span></button></div>
+          <div class="hero-graphic" aria-hidden="true"><svg width="320" height="196" viewBox="0 0 320 196" fill="none"><defs><linearGradient id="graphFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5ba8ff" stop-opacity=".8"/><stop offset="1" stop-color="#5ba8ff" stop-opacity=".06"/></linearGradient></defs><g stroke="#a7c9fb" stroke-opacity=".22"><path d="M24 23H296M24 65H296M24 107H296M24 149H296M24 23V149M78 23V149M132 23V149M186 23V149M240 23V149M296 23V149"/></g><path d="M24 121L48 112L72 120L96 68L120 83L144 72L168 98L192 88L216 49L240 67L264 38L296 53V149H24Z" fill="url(#graphFill)"/><path d="M24 121L48 112L72 120L96 68L120 83L144 72L168 98L192 88L216 49L240 67L264 38L296 53" stroke="#81c5ff" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><g fill="#fff"><circle cx="96" cy="68" r="4"/><circle cx="216" cy="49" r="4"/><circle cx="264" cy="38" r="4"/></g><text x="24" y="181" font-size="10" fill="#a8c9fb" font-family="sans-serif">MEASUREMENT / ANALYSIS</text></svg></div>
+        </div>
+        <div class="summary-row" aria-label="模块状态">
+          <div class="summary-card"><div class="summary-icon blue" aria-hidden="true">▦</div><div><span>分析模块</span><strong id="totalModules">0</strong></div></div>
+          <div class="summary-card"><div class="summary-icon green" aria-hidden="true">✓</div><div><span>已上线</span><strong id="liveModules">0</strong></div></div>
+          <div class="summary-card"><div class="summary-icon violet" aria-hidden="true">＋</div><div><span>待接入</span><strong id="plannedModules">0</strong></div></div>
+        </div>
+        <div class="catalog-heading"><div><h2>分析模块</h2><p>选择你的测量任务，进入对应工作区。</p></div><label class="search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="sr-only">搜索分析模块</span><input id="search" type="search" placeholder="搜索分析模块" autocomplete="off"></label></div>
+        <div class="filters" id="filterBar" role="group" aria-label="模块筛选"></div>
+        <div id="catalog" class="catalog" aria-live="polite"></div>
+        <section class="workflow" aria-label="使用流程"><div><h2>标准分析流程</h2><p>各模块独立运算，分析结果可按需导出。</p></div><ol><li><b>01</b><span><strong>选择模块</strong><small>进入对应工作区</small></span></li><li><b>02</b><span><strong>导入测量数据</strong><small>核对字段及单位</small></span></li><li><b>03</b><span><strong>分析与验证</strong><small>查看统计和图表</small></span></li><li><b>04</b><span><strong>导出结果</strong><small>保存测试报告</small></span></li></ol></section>
+      </section>
+      <section id="moduleView" hidden aria-label="模块工作区">
+        <div class="module-heading"><div><p id="moduleGroup" class="eyebrow"></p><h1 id="moduleTitle"></h1><p id="moduleDescription"></p></div><span id="moduleStatus" class="status"></span></div>
+        <div id="reservedPanel" class="reserved" hidden><div id="reservedIcon" class="module-icon"></div><h2>模块待接入</h2><p>此入口已预留，尚未提供计算功能。后续接入后即可在此分析数据。</p><button id="backOverview" class="primary">返回模块总览</button></div>
+        <div id="frames"></div>
+      </section>
+    </main>
+    <footer>数据分析工作台 <span>·</span> 精密测量与数据处理</footer>
+  </div>
+</div>
+</body>
+</html>

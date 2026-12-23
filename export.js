@@ -4,7 +4,8 @@ if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来
 sheets.push(['导入映射',[['批次','文件','列甲','列乙','原始单位','换算方式','基准','设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.invalid,g.filtered])]]);for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
 blob=xlsx(sheets)
 }else{blob=new Blob([htmlReport(info)],{type:'text/html;charset=utf-8'})}
-let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='测厚分析报告'+(excel?'.xlsx':'.html');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);$('modal').close()}
+let filename='测厚分析报告'+(excel?'.xlsx':'.html');
+if(window.parent!==window&&typeof window.parent.saveWorkspaceFile==='function'){window.parent.saveWorkspaceFile(blob,filename)}else{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}$('modal').close()}
 function xlsx(sheets){
 const ns='http://schemas.openxmlformats.org/',rel=ns+'officeDocument/2006/relationships',main=ns+'spreadsheetml/2006/main',type='application/vnd.openxmlformats-officedocument.spreadsheetml.',rels=s=>'<Relationships xmlns="'+ns+'package/2006/relationships">'+s+'</Relationships>',link=(i,k,t)=>'<Relationship Id="rId'+i+'" Type="'+rel+'/'+k+'" Target="'+t+'"/>',files={}
 files['_rels/.rels']=rels(link(1,'officeDocument','xl/workbook.xml'))
