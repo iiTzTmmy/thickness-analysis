@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),C=require('./roughness-core.js');
+const near=(a,b,t=1e-8)=>assert.ok(Math.abs(a-b)<t,`${a} != ${b}`);
+let r=C.setup('synthetic','Z(μm),X(mm)\n-1,0\n1,1\n-1,2\n1,3\n-1,4\n1,5');
+assert.equal(r.x,1); assert.equal(r.z,0); assert.equal(r.zunit,'μm'); assert.equal(r.xunit,'mm');
+let p=C.prepare(r),a=C.analyze(p,{run:0,level:'mean',filtered:false,lo:NaN,hi:NaN,length:NaN,segment:2});
+for(let k of ['a','q','p','v'])near(a.m[k],1);
+near(a.m.t,2);near(a.m.z,2);assert.equal(a.m.n,3);
+a=C.analyze(p,{run:0,level:'mean',filtered:false,length:5,segment:2});assert.equal(a.m.n,2);assert.equal(a.m.remaining,1);
+r=C.setup('gaps','X(mm),Z(μm)\n0,1\n1,2\n2,\n3,4\n4,5\n5.5,6\n6.5,7');p=C.prepare(r);assert.equal(p.counts.missing,1);assert.equal(p.runs.length,3);assert.equal(p.irregular,1);
+r=C.setup('encoder','Z(mm)\n0.001\n\n0.003\n-2147.48365\n0.005\n0.006');r.pitch='0.005';p=C.prepare(r,{device:true});assert.equal(p.counts.missing,1);assert.equal(p.counts.device,1);near(p.points[4].x,.02);near(p.points[4].z,5);
+let v=Array.from({length:801},(_,i)=>Math.sin(i*2*Math.PI/40));let f=C.gaussian(v,.005,.2);assert.equal(f.radius,40);assert.ok(Number.isNaN(f.low[39]));near(f.low[410],0.5,1e-4);near(f.res[410],0.5,1e-4);
+let tilted=Array.from({length:80},(_,i)=>({x:i*.005,z:3+2*i*.005}));assert.ok(C.level(tilted,'linear').every(x=>Math.abs(x)<1e-12));
+assert.throws(()=>C.gaussian([1,2,3],.005,.8),/太短/);
+assert.throws(()=>C.analyze(C.prepare(C.setup('a','X(mm),Z(μm)\n0,1\n1,2')), {run:0,level:'mean',filtered:false,length:10,segment:2}),/不足/);
+let r2=C.setup('demo',['X(mm),Z(μm)',...Array.from({length:2000},(_,i)=>{let x=i*.005;return x.toFixed(3)+','+(2*Math.sin(2*Math.PI*x/.08)+.6*Math.sin(2*Math.PI*x/1.6)+.2*x).toFixed(6)})].join('\n'));let a2=C.analyze(C.prepare(r2),{run:0,level:'linear',filtered:true,cutoff:.8,segment:.8});assert.equal(a2.end-a2.start,1680);assert.equal(a2.m.n,10);assert.ok(a2.m.a>1.2&&a2.m.a<1.4);
+console.log('ROUGHNESS CORE: known metric/complete segments, missing/invalid, pitch/units, linear leveling, gaussian 50% response, demo passed',a2.m.a.toFixed(4),a2.m.q.toFixed(4));
