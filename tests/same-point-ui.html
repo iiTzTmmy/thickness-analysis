@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同测点重复性回归</title><h1>同测点重复性回归</h1><p id="result">运行中</p><pre id="log"></pre><iframe id="frame" width="1150" height="850"></iframe><script>
+(async()=>{
+const result=document.getElementById('result'),log=document.getElementById('log'),f=document.getElementById('frame');let pass=0,exported=null;
+window.saveWorkspaceFile=(blob,name)=>{exported={blob,name}};
+const assert=(x,m)=>{if(!x)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'};
+async function wait(test){for(let k=0;k<160;k++){if(test())return;await new Promise(r=>setTimeout(r,40))}throw Error('等待条件超时')}
+try{
+f.src='../modules/repeatability/index.html';await wait(()=>f.contentDocument?.querySelector('.measurement-drop-overlay'));
+const w=f.contentWindow,d=f.contentDocument,$=id=>d.getElementById(id);
+function pick(files){const dt=new w.DataTransfer();for(const [name,body] of files)dt.items.add(new w.File([body],name));$('fileInput').files=dt.files;$('fileInput').dispatchEvent(new w.Event('change',{bubbles:true}))}
+const files=[['a.csv','测点编号,厚度(mm)\n001,.5\n002,.6\n003,.7\n004,.8\n,.9'],['b.csv','厚度(μm),测点编号\n803,004\n701,003\n603,002\n501,001\n999,1'],['c.csv','测点编号,厚度(nm)\n001,502000\n002,606000\n003,702000\n003,-2147483648\n004,-2147483648']];
+assert($('pointCalc').disabled&&$('pointExport').disabled,'未导入时无结果');
+pick(files);await wait(()=>$('source').textContent==='3 个导入文件');
+assert($('pointCalc').disabled,'需显式确认同位置关系');
+$('pointConfirm').click();$('pointCalc').click();
+assert(!$('pointOutput').hidden&&$('pointMetrics').textContent.includes('2.236')&&$('pointReference').textContent.includes('50.0%'),'交集两点、RMS SD = √5、覆盖率50%');
+let rows=$('pointTable').querySelector('tbody').rows;
+assert(rows.length===2&&rows[0].cells[0].textContent==='002'&&rows[0].cells[3].textContent==='3.000'&&rows[0].cells[4].textContent.includes('6.000'),'极差最大点排序与结果正确');
+assert($('pointAudit').querySelector('tbody').rows[2].cells[3].textContent==='2','重复编号包含无效行亦排除');
+$('pointLimit').value='3';$('pointLimit').dispatchEvent(new w.Event('input'));
+assert($('pointReference').textContent.includes('1 个测点超限'),'超限阈值关联');
+$('pointOnlyOver').click();assert($('pointTable').querySelector('tbody').rows.length===1,'仅显示超限');
+$('pointExport').click();await wait(()=>exported);
+const csv=await exported.blob.text();assert(exported.name==='同测点重复性完整报告.csv'&&csv.includes('"001","3","501","1","2"')&&csv.includes('"002","3","603","3","6"')&&csv.includes('c.csv 原始行'),'完整 CSV 含全部匹配行及源行追溯，不受表格过滤限制');
+$('pointLimit').value='-1';$('pointLimit').dispatchEvent(new w.Event('input'));assert($('pointExport').disabled,'无效上限阻止导出');
+$('pointLimit').value='';$('pointLimit').dispatchEvent(new w.Event('input'));$('pointMode').value='sequence';$('pointMode').dispatchEvent(new w.Event('change'));assert($('pointCalc').disabled&&$('pointOutput').hidden,'切换匹配方式清除旧结果及确认');
+$('pointConfirm').click();$('pointCalc').click();assert(!$('pointOutput').hidden&&$('pointReference').textContent.includes('3 / 5'),'原始序号交集独立计算');
+$('min').value='10';$('max').value='5';$('calculate').click();assert($('pointCalc').disabled&&$('pointExport').disabled&&$('pointOutput').hidden,'无效筛选条件禁用旧逐点结果');
+$('min').value='';$('max').value='';$('calculate').click();$('pointMode').value='id';$('pointMode').dispatchEvent(new w.Event('change'));
+$('pointConfirm').click();$('pointCalc').click();assert(!$('pointOutput').hidden,'修复筛选可重新计算');
+const sel=d.querySelector('select[data-i="0"][data-k="point"]');$('sync').checked=false;sel.value='-1';sel.dispatchEvent(new w.Event('change',{bubbles:true}));$('pointConfirm').click();$('pointCalc').click();assert($('pointOutput').hidden&&$('pointStatus').textContent.includes('独立的测点编号列'),'未映射编号不以行号静默补值');
+result.textContent='全部通过：'+pass+' 项';
+}catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})();
+</script></html>
