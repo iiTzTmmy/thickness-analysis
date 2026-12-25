@@ -219,4 +219,76 @@ MeasurementImport.bind({input:$('fileInput'),anchor:$('importStatus'),onFiles:lo
 $('demo').onclick=()=>{if(reading)return;if(files.length&&!demo&&!confirm('载入模拟示例会替换当前实测数据，确定继续？'))return;try{parseOptions()}catch(e){status(e.message);return}let cases=[{name:'示例_A.csv',header:'测点编号,厚度(mm)',shift:0,mm:true,reverse:false},{name:'示例_B.csv',header:'厚度(mm),测点编号',shift:8,mm:true,reverse:true},{name:'示例_C.csv',header:'测点编号,厚度(μm)',shift:16,mm:false,reverse:false}];files=cases.map((c,j)=>{let s=[c.header];for(let i=1;i<=360;i++){let v=(i<100+c.shift?502:500)+(i-j*.1)*.0009+Math.sin(i*.15+j)*.03;let raw=i===25?(c.mm?'-2147.48365':'-2147483.65'):i===40?'':(c.mm?v/1000:v).toFixed(6);s.push(c.reverse?raw+','+i:i+','+raw)}return C.setupRecord(c.name,s.join('\n'))});failures=[];demo=true;text('source','模拟示例（非实测）');status('已载入 3 个模拟批次，含不同列顺序、不同单位与设备无效码。');renderMaps();calculate()};
 $('clear').onclick=()=>{if(reading)return;if(files.length&&!demo&&!confirm('清空当前重复性实测数据？'))return;version++;files=[];failures=[];demo=false;text('source','未导入数据');status('请选择一个或多个测量文件。');renderMaps();calculate()};
 $('calculate').onclick=calculate;for(let id of ['min','max','extra','madK','device','mad'])$(id).addEventListener('change',calculate);window.addEventListener('beforeunload',e=>{if(files.length&&!demo){e.preventDefault();e.returnValue=''}});renderMaps();calculate();
+/* Save parsed source cells and their exact source-file row numbers. Results are rebuilt. */
+const RP=window.MeasurementProject;
+function repeatabilityProjectSnapshot(){
+  parseOptions();
+  if(!validPointLimit())throw Error('请先修正同测点极差上限');
+  return {
+    demo,files:files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,col:f.col,point:f.point,unit:f.unit})),
+    failures:failures.map(f=>({name:f.name,error:f.error})),
+    settings:{min:$('min').value,max:$('max').value,madK:$('madK').value,extra:$('extra').value,
+      device:$('device').checked,mad:$('mad').checked,sync:$('sync').checked,importMode:$('importMode').value},
+    view:{series:$('series').value,bounds,aligned:offsets.size>0,pointMode:$('pointMode').value,
+      pointLimit:$('pointLimit').value,pointSort:$('pointSort').value,pointSearch:$('pointSearch').value}
+  };
+}
+function validateRepeatabilityProject(p){
+  const {assert,object,number,integer,string,boolean,enumeration}=RP;
+  const isDemo=boolean(p.demo,'数据来源'),settings=object(p.settings,'分析设置'),view=object(p.view,'视图设置');
+  assert(Array.isArray(p.files)&&p.files.length<=5000,'项目文件数超过 5000 或格式无效');
+  assert(!isDemo||p.files.length>0,'模拟项目缺少数据');
+  let count=0,recordCount=0;
+  const nextFiles=p.files.map((f,i)=>{
+    object(f,'文件 '+(i+1));
+    assert(Array.isArray(f.rows)&&f.rows.length>=2,'文件缺少原始数据行');
+    count+=f.rows.length;assert(count<=1005000,'原始记录超过 1,005,000 条');
+    const header=integer(f.header,-1,f.rows.length-2,'表头位置');recordCount+=f.rows.length-header-1;assert(recordCount<=1000000,'测量数据超过 1,000,000 条');
+    let prev=0;
+    const rows=f.rows.map(r=>{
+      object(r,'原始记录');
+      assert(Array.isArray(r.cells)&&r.cells.length>0&&r.cells.length<=2000,'列数量超出允许范围（2000）');
+      const cells=r.cells.map(x=>string(x,1000000,'原始单元格'));
+      assert(cells.some(x=>x!==''),'原始记录不应全部为空');
+      const line=integer(r.line,prev+1,Number.MAX_SAFE_INTEGER,'原始文件行号');prev=line;return {cells,line};
+    });
+    const rec={name:string(f.name,10000,'文件名'),rows,delimiter:enumeration(f.delimiter,[',','\t',';'],'分隔符'),header};
+    const n=C.columns(rec).length;rec.col=integer(f.col,-1,n-1,'测量列');rec.point=integer(f.point,-1,n-1,'测点编号列');rec.unit=enumeration(f.unit,['auto','mm','μm','nm'],'输入单位');
+    return rec;
+  });
+  assert(Array.isArray(p.failures)&&p.failures.length<=5000,'失败记录格式无效');
+  const nextFailures=p.failures.map(f=>{object(f,'失败记录');return {name:string(f.name,10000,'文件名称'),error:string(f.error,10000,'错误信息')}});
+  const limit=(v,label)=>{v=string(v,100,label);assert(v===''||Number.isFinite(Number(v)),label+' 无效');return v};
+  const s={min:limit(settings.min,'有效下限'),max:limit(settings.max,'有效上限'),
+    madK:limit(settings.madK,'MAD 倍数'),extra:string(settings.extra,10000,'额外无效码'),
+    device:boolean(settings.device,'排除已知设备码'),mad:boolean(settings.mad,'离群点筛选'),
+    sync:boolean(settings.sync,'同步表头'),importMode:enumeration(settings.importMode,['append','replace'],'导入模式')};
+  assert(s.min===''||s.max===''||+s.min<=+s.max,'有效范围顺序无效');assert(+s.madK>0,'MAD 倍数必须大于零');
+  assert(s.extra.split(/[,，]/).map(x=>x.trim()).filter(Boolean).every(x=>Number.isFinite(C.number(x))),'额外无效码必须为数字');
+  const series=string(view.series,20,'趋势批次');
+  assert(series===''||/^(0|[1-9][0-9]*)$/.test(series)&&Number(series)<nextFiles.length,'趋势批次不存在');
+  let nextBounds=null;
+  if(view.bounds!==null){assert(Array.isArray(view.bounds)&&view.bounds.length===2,'视图范围格式无效');nextBounds=view.bounds.map(x=>number(x,'视图范围'));assert(nextBounds[0]<nextBounds[1],'视图范围顺序无效')}
+  const pointLimit=limit(view.pointLimit,'同测点极差上限');
+  assert(pointLimit===''||+pointLimit>=0,'同测点极差上限不能为负');
+  return {demo:isDemo,files:nextFiles,failures:nextFailures,settings:s,view:{series,bounds:nextBounds,aligned:boolean(view.aligned,'曲线对齐'),
+    pointMode:enumeration(view.pointMode,['id','sequence'],'同测点匹配方式'),pointLimit,pointSort:enumeration(view.pointSort,['range','sd','order'],'同测点排序'),pointSearch:string(view.pointSearch,10000,'测点搜索')}};
+}
+function restoreRepeatabilityProject(s){
+  version++;files=s.files;failures=s.failures;demo=s.demo;selected.clear();
+  for(const id of ['min','max','madK','extra','importMode'])$(id).value=s.settings[id];
+  for(const id of ['device','mad','sync'])$(id).checked=s.settings[id];
+  for(const id of ['pointMode','pointLimit','pointSort','pointSearch'])$(id).value=s.view[id];
+  text('source',files.length?(demo?'模拟示例（非实测）':files.length+' 个导入文件'):'未导入数据');
+  status('已恢复 '+files.length+' 个批次，原始行与列映射保留；同测点关系需重新确认。');
+  renderMaps();calculate();
+  // Chart alignment is derived afresh; do not trust serialized offsets.
+  if(s.view.aligned&&!$('align').disabled)$('align').onclick();
+  $('series').value=s.view.series;bounds=s.view.bounds;
+  $('begin').value=bounds?bounds[0]:'';$('end').value=bounds?bounds[1]:'';
+  renderLegend();draw();refreshPointControls();
+}
+RP.bind({module:'repeatability',saveButton:'projectSave',loadButton:'projectLoad',input:'projectInput',status:'projectStatus',
+  snapshot:repeatabilityProjectSnapshot,validate:validateRepeatabilityProject,restore:restoreRepeatabilityProject,
+  canOperate:()=>!reading,hasData:()=>files.length>0,download:save});
 })();

@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><title>测厚结论回归</title><h1>测厚结论回归</h1><p id=result>运行中</p><pre id=log></pre><iframe id=work width=1160 height=750></iframe><script>
+(async()=>{
+  const result=document.getElementById('result'),log=document.getElementById('log'),frame=document.getElementById('work')
+  let pass=0,download=null,copied=null
+  const assert=(ok,m)=>{if(!ok)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'}
+  const wait=async test=>{for(let i=0;i<100;i++){if(test())return;await new Promise(r=>setTimeout(r,40))}throw Error('条件等待超时')}
+  window.saveWorkspaceFile=(blob,name)=>{download={blob,name}}
+  try{
+    frame.src='../modules/thickness/index.html'
+    await wait(()=>frame.contentDocument?.getElementById('source')?.textContent==='示例数据')
+    const w=frame.contentWindow,d=frame.contentDocument,$=id=>d.getElementById(id)
+    assert($('result').textContent.includes('模拟示例，非实测'),'示例明确非实测')
+    Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text}}})
+    async function addFiles(files){
+      w.imports()
+      const dt=new w.DataTransfer()
+      files.forEach(([name,data])=>dt.items.add(new w.File([data],name,{type:'text/csv'})))
+      $('pick').files=dt.files
+      $('pick').dispatchEvent(new w.Event('change',{bubbles:true}))
+      await wait(()=>$('load'))
+      $('load').click()
+      await wait(()=>!$('modal').open)
+    }
+    await addFiles([['A.csv','厚度(μm)\n99.9\n100\n100.1'],['B.csv','厚度(μm)\n100.9\n101\n101.1']])
+    assert($('source').textContent==='2 组数据','真实导入入口加入两个批次')
+    assert(!$('conclusionFixed').checked,'导入后不假设固定点')
+    $('conclusionLimit').value='0.5';$('conclusionLimit').dispatchEvent(new w.Event('input'))
+    assert($('result').textContent.includes('限内 2 批，超限 0 批'),'独立 3σ 上限判定')
+    assert($('result').textContent.includes('批次均值之间的极差 1.000 μm')&&$('result').textContent.includes('仅描述批内波动'),'批内与批次均值区别')
+    assert($('conclusionEvidence').querySelectorAll('tr').length===3,'证据表两组')
+    $('conclusionFixed').checked=true;$('conclusionFixed').dispatchEvent(new w.Event('change'))
+    assert($('result').textContent.includes('固定位置批内重复离散度'),'固定点条件明确后切换结论')
+    $('copyConclusion').click()
+    await wait(()=>copied!==null)
+    assert(copied===$('result').textContent,'复制结论与页面一致')
+    $('copyEvidence').click()
+    await wait(()=>copied.includes('样本 SD (μm)'))
+    assert(copied.includes('0.300'),'证据表复制')
+    const summary=$('result').textContent
+    w.report();w.saveReport(false);await wait(()=>download?.name.endsWith('.html'))
+    const html=await download.blob.text(),doc=new DOMParser().parseFromString(html,'text/html')
+    assert(doc.querySelector('.summary p').textContent===summary&&html.includes('分批 3σ 判定与证据'),'HTML 结论与证据同源')
+    download=null;w.report();w.saveReport(true);await wait(()=>download?.name.endsWith('.xlsx'))
+    const xlsx=await download.blob.text()
+    assert(xlsx.includes('批内3σ证据')&&xlsx.includes('本次全部批次在自设 3σ 限内'),'Excel 证据与结论同源')
+    download=null;w.report();w.saveReport('pdf');await wait(()=>download?.name.endsWith('.pdf'))
+    const pdf=await download.blob.text();assert(pdf.startsWith('%PDF')&&pdf.includes('%%EOF'),'PDF 正常生成')
+    // Only switch to a second sample; batches A/B remain intact.
+    w.imports();const dt=new w.DataTransfer()
+    dt.items.add(new w.File(['厚度(μm)\n99.75\n100\n100.25'],'C.csv'))
+    dt.items.add(new w.File(['厚度(μm)\n101'],'D.csv'))
+    $('pick').files=dt.files;$('pick').dispatchEvent(new w.Event('change',{bubbles:true}));await wait(()=>$('load'))
+    $('sn').value='样品2';$('load').click();await wait(()=>!$('modal').open)
+    assert(!$('conclusionFixed').checked,'切换样品需重新确认固定点')
+    assert($('result').textContent.includes('限内 0 批，超限 1 批，不足或无效 1 批'),'失败与不足批次不误判')
+    $('conclusionLimit').value='-1';$('conclusionLimit').dispatchEvent(new w.Event('input'))
+    assert($('result').textContent.includes('输入无效，不作限值判定'),'非法上限不产生旧判定')
+    $('conclusionLimit').value='';$('conclusionLimit').dispatchEvent(new w.Event('input'))
+    assert($('result').textContent.includes('未设置，不作限值判定'),'空上限不误判合格')
+    result.textContent='全部通过：'+pass+' 项'
+  }catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})()
+</script></html>

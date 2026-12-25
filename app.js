@@ -9,7 +9,7 @@ function fill(id,a){let e=$(id),v=e.value;e.innerHTML=options([...new Set(a)]);i
 function examples(){demo=true;raw=[];config.width=40;let seed=52,rand=()=>((seed=seed*16807%2147483647)/2147483647-.5)
 for(let j=0;j<3;j++){let a=[];for(let i=0;i<600;i++){let v=500+.21*Math.sin(i/34)+.105*Math.cos(i/13)+.055*Math.sin(i/4)+.08*Math.sin(i/10+j*2)+(.26-j*.26)+rand()*.16+rand()*.08;if(i===[137,342,497][j])v=500+[1.48,-1.39,1.31][j];a.push({v,i:i+1})}raw.push({s:'玻璃样品 01',c:'通道 1',b:'第 '+(j+1)+' 次测量',method:'对射测厚',a})}refresh()}
 function refresh(){fill('sample',raw.map(g=>g.s));filters()}
-function filters(){let a=raw.filter(g=>g.s===$('sample').value);fill('channel',a.map(g=>g.c));fill('batch',['全部批次',...a.filter(g=>g.c===$('channel').value).map(g=>g.b)]);interval=null;gridIndex=0;calc()}
+function filters(){$('conclusionFixed').checked=false;let a=raw.filter(g=>g.s===$('sample').value);fill('channel',a.map(g=>g.c));fill('batch',['全部批次',...a.filter(g=>g.c===$('channel').value).map(g=>g.b)]);interval=null;gridIndex=0;calc()}
 for(let id of ['sample','channel','batch'])$(id).onchange=filters
 $('remove').onchange=calc;$('showExcluded').onchange=()=>draw()
 function stat(a){let n=0,m=0,q=0,min=Infinity,max=-Infinity;for(let x of a){let d=x-m;m+=d/++n;q+=d*(x-m);min=Math.min(x,min);max=Math.max(x,max)}return {n,m:n?m:NaN,sd:n>1?Math.sqrt(q/(n-1)):NaN,min,max,r:n?max-min:NaN}}
@@ -59,7 +59,33 @@ $('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置�
 $('inspect').className=o?'warn':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-pg=0;details();tab(mode)}
+renderTestConclusion();pg=0;details();tab(mode)}
+
+// The report's dedicated 3σ criterion is independent from thickness limits
+// and the user-selected pooled/batch-mean repetition metrics.
+let testConclusion=null
+function renderTestConclusion(){
+  if(typeof ThicknessConclusion==='undefined')return
+  const limit=$('conclusionLimit'), context=$('conclusionContext')
+  const included=all.filter(p=>p.use).length, over=all.filter(p=>p.over).length
+  let thick=limited()?'厚度限值（'+(config.low||'不限')+' 至 '+(config.high||'不限')+' μm）：'+(included?over+' 个纳入点超限，限内比例 '+(100*(included-over)/included).toFixed(2)+'%；未纳入点不判定。':'无纳入点，不作限值判定。'):'未设置厚度限值，不判定厚度合格性。'
+  testConclusion=ThicknessConclusion.build(groups,{sample:$('sample').value,channel:$('channel').value,scope:scopeLabel(),demo,fixed:$('conclusionFixed').checked,limit:limit.value,badInput:!!limit.validity?.badInput,context:context.value,thicknessText:thick})
+  $('result').textContent=testConclusion.summary
+  $('conclusionEvidence').innerHTML=table([testConclusion.headers,...testConclusion.evidence.map(row=>row.map(esc))])
+  $('conclusionStatus').textContent=testConclusion.limit.status==='invalid'?'请输入非负有限数值，或留空。无效限值不会产生判定。':'3σ 上限与厚度上下限独立；等于上限视为限内（按未四舍五入数值）。'
+  $('copyConclusion').disabled=!groups.length
+  $('copyEvidence').disabled=!groups.length
+}
+async function copyReportText(text){
+  try{await navigator.clipboard.writeText(text);msg('已复制，可直接粘贴到 PPT 或报告')}
+  catch(_){const box=document.createElement('textarea');box.value=text;box.setAttribute('readonly','');box.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(box);box.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}box.remove();if(ok)msg('已复制');else{modal('复制测试内容','<p>当前浏览器阻止剪贴板访问。请选中下方文本后手动复制。</p><textarea id=copyFallback readonly style="width:100%;min-height:230px;padding:10px"></textarea>');$('copyFallback').value=text;$('copyFallback').select()}}
+}
+$('conclusionLimit').oninput=renderTestConclusion
+$('conclusionContext').oninput=renderTestConclusion
+$('conclusionFixed').onchange=renderTestConclusion
+$('copyConclusion').onclick=()=>testConclusion&&copyReportText(testConclusion.summary)
+$('copyEvidence').onclick=()=>testConclusion&&copyReportText([testConclusion.headers,...testConclusion.evidence].map(row=>row.map(v=>String(v).replace(/[\r\n\t]/g,' ')).join('\t')).join('\n'))
+
 function details(){
 const only=$('show').selectedIndex,match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use][only]
 const n=only?all.reduce((s,p)=>s+Number(match(p)),0):all.length,limit=Math.max(1,Math.ceil(n/100))
@@ -202,5 +228,93 @@ if(!map.has(key))map.set(key,{s,c,b,method:$('method').value,file:f.name,mapping
 for(let g of map.values()){if(!g.a.some(p=>Number.isFinite(p.v)))throw Error(f.name+' 中 '+g.b+' 无有效厚度，请核对列与单位');let b=g.b,k=1;while([...(demo?[]:raw),...out].some(q=>q.s===g.s&&q.c===g.c&&q.b===g.b)||g.b==='全部批次')g.b=b+' ('+(++k)+')';out.push(g)}})
 raw=demo?out:raw.concat(out);demo=false;files=[];$('modal').close();$('sample').innerHTML=options([out[0].s]);$('channel').innerHTML=options([out[0].c]);$('batch').selectedIndex=0;refresh();msg('成功导入 '+out.length+' 组测量数据')
 }catch(e){$('err').textContent=e.message}}
+/* Project snapshots contain the original mapped measurements (not cached statistics). */
+const TP=typeof MeasurementProject==='undefined'?null:MeasurementProject;
+function thicknessProjectSnapshot(){
+  return {
+    demo,groups:raw.map(g=>({
+      s:g.s,c:g.c,b:g.b,method:g.method,file:g.file??'',
+      mapping:g.mapping?{column:g.mapping.column??'',second:g.mapping.second??'',unit:g.mapping.unit,formula:g.mapping.formula,base:Number.isFinite(g.mapping.base)?g.mapping.base:0,codes:g.mapping.codes}:null,
+      points:g.a.map(p=>({i:p.i,row:p.row??null,x:Number.isFinite(p.x)?p.x:null,y:Number.isFinite(p.y)?p.y:null,
+        original:p.original??'',original2:p.original2??'',...(demo?{demoValue:Number.isFinite(p.v)?p.v:null}:{})}))
+    })),
+    settings:{rule:config.rule,k:config.k,rep:config.rep,dyn:config.dyn,width:config.width,low:config.low,high:config.high,snake:config.snake,
+      remove:$('remove').checked,showExcluded:$('showExcluded').checked},
+    view:{sample:$('sample').value,channel:$('channel').value,batch:$('batch').value,interval,mode,gridIndex,angle,show:$('show').selectedIndex},
+    ...($('conclusionLimit')?{conclusion:{limit:$('conclusionLimit').value,context:$('conclusionContext').value,fixed:$('conclusionFixed').checked}}:{})
+  };
+}
+function validateThicknessProject(p){
+  const {assert,object,number,integer,string,boolean,enumeration}=TP;
+  const isDemo=boolean(p.demo,'数据来源'),sg=object(p.settings,'分析设置'),view=object(p.view,'视图设置');
+  const val=v=>string(v,10000,'文本字段');
+  const limit=(v,label)=>{v=string(v,100,label);assert(v===''||Number.isFinite(Number(v)),label+' 无效');return v};
+  const nextConfig={rule:enumeration(sg.rule,['标准差法','四分位距法'],'异常识别方法'),k:number(sg.k,'阈值倍数'),
+    rep:enumeration(sg.rep,['3σ','6σ','极差'],'重复性'),dyn:enumeration(sg.dyn,['均值极差','3σ（批次均值）','6σ（批次均值）'],'动态重复性'),
+    width:integer(sg.width,1,5000000,'每行点数'),low:limit(sg.low,'厚度下限'),high:limit(sg.high,'厚度上限'),snake:boolean(sg.snake,'蛇形扫描')};
+  assert(nextConfig.k>0,'阈值倍数必须大于零');
+  assert(nextConfig.low===''||nextConfig.high===''||+nextConfig.low<=+nextConfig.high,'厚度上下限顺序无效');
+  const remove=boolean(sg.remove,'异常点剔除'),showExcluded=boolean(sg.showExcluded,'显示剔除点');
+  assert(Array.isArray(p.groups)&&p.groups.length>0&&p.groups.length<=5000,'项目批次数无效（1–5000）');
+  const keys=new Set();let count=0;
+  const nextRaw=p.groups.map((group,i)=>{
+    object(group,'批次 '+(i+1));
+    const g={s:val(group.s),c:val(group.c),b:val(group.b),method:val(group.method),file:val(group.file),a:[]};
+    assert(g.s!==''&&g.c!==''&&g.b!==''&&g.b!=='全部批次','样品、通道或批次名称无效');
+    const key=JSON.stringify([g.s,g.c,g.b]);assert(!keys.has(key),'项目包含重复的样品、通道和批次');keys.add(key);
+    let op=0,fac=1,codes=[];
+    if(!isDemo){
+      const m=object(group.mapping,'原始列映射');
+      const unit=enumeration(m.unit,['μm','mm','nm'],'输入单位');
+      const formula=enumeration(m.formula,['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'厚度计算');
+      op=['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'].indexOf(formula);
+      const base=number(m.base,'基准'),rawCodes=string(m.codes,10000,'设备错误码');
+      codes=parseCodes(rawCodes);fac={'μm':1,mm:1000,nm:.001}[unit];
+      g.mapping={column:val(m.column),second:val(m.second),unit,formula,base,codes:rawCodes};
+    }else assert(group.mapping===null,'示例数据的映射格式无效');
+    assert(Array.isArray(group.points)&&group.points.length>0,'批次缺少测点');
+    count+=group.points.length;assert(count<=1000000,'项目总测点超过 1,000,000 条');
+    let lastRow=0;
+    for(let j=0;j<group.points.length;j++){
+      const q=object(group.points[j],'原始测点'),i=integer(q.i,j+1,j+1,'采样点序号');
+      const x=q.x===null?undefined:number(q.x,'横坐标'),y=q.y===null?undefined:number(q.y,'纵坐标');
+      let v,row,original=val(q.original),original2=val(q.original2);
+      if(isDemo){
+        assert(q.row===null,'示例数据原始行无效');v=q.demoValue===null?NaN:number(q.demoValue,'示例数值');
+      }else{
+        row=integer(q.row,lastRow+1,Number.MAX_SAFE_INTEGER,'原始行号');lastRow=row;
+        const a=measurementNumber(original,codes),d=measurementNumber(original2,codes),base=g.mapping.base;
+        v=[a,base-a-d,Math.abs(a-d),a+d+base][op]*fac;
+      }
+      g.a.push({i,row,x,y,original,original2,v:Number.isFinite(v)?v:NaN});
+    }
+    assert(g.a.some(x=>Number.isFinite(x.v)),'批次无有效厚度：'+g.b);return g;
+  });
+  const sample=val(view.sample),channel=val(view.channel),batch=val(view.batch);
+  const chosen=nextRaw.filter(g=>g.s===sample&&g.c===channel&&(batch==='全部批次'||g.b===batch));
+  assert(chosen.length,'视图中的样品、通道、批次不存在');
+  const max=chosen.reduce((m,g)=>Math.max(m,g.a.length),0);
+  let selection=null;
+  if(view.interval!==null){assert(Array.isArray(view.interval)&&view.interval.length===2,'分析区间格式无效');selection=[integer(view.interval[0],1,max,'区间起点'),integer(view.interval[1],1,max,'区间终点')];assert(selection[0]<=selection[1],'分析区间顺序无效')}
+  let conclusion=null;
+  if(p.conclusion!==undefined){const c=object(p.conclusion,'结论设置'),limit=string(c.limit,100,'结论限值');assert(limit===''||Number.isFinite(Number(limit))&&Number(limit)>=0,'结论限值无效');conclusion={limit,context:string(c.context,10000,'测量条件'),fixed:boolean(c.fixed,'固定测点条件')}}
+  return {demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
+    view:{sample,channel,batch,interval:selection,mode:integer(view.mode,0,2,'图形类型'),gridIndex:integer(view.gridIndex,0,chosen.length-1,'图形批次'),angle:number(view.angle,'视角'),show:integer(view.show,0,4,'明细筛选')}};
+}
+function restoreThicknessProject(s){
+  raw=s.raw;demo=s.demo;config=s.config;files=[];
+  $('remove').checked=s.remove;$('showExcluded').checked=s.showExcluded;
+  if($('conclusionLimit')){$('conclusionLimit').value=s.conclusion?.limit||'';$('conclusionContext').value=s.conclusion?.context||'';$('conclusionFixed').checked=false}
+  const v=s.view;
+  $('sample').innerHTML=options([...new Set(raw.map(g=>g.s))]);$('sample').value=v.sample;
+  $('channel').innerHTML=options([...new Set(raw.filter(g=>g.s===v.sample).map(g=>g.c))]);$('channel').value=v.channel;
+  $('batch').innerHTML=options(['全部批次',...raw.filter(g=>g.s===v.sample&&g.c===v.channel).map(g=>g.b)]);$('batch').value=v.batch;
+  interval=v.interval;mode=v.mode;gridIndex=v.gridIndex;angle=v.angle;$('show').selectedIndex=v.show;
+  calc();
+}
+TP?.bind({module:'thickness',saveButton:'projectSave',loadButton:'projectLoad',input:'projectInput',status:'projectStatus',
+  snapshot:thicknessProjectSnapshot,validate:validateThicknessProject,restore:restoreThicknessProject,
+  canOperate:()=>!$('modal').open,hasData:()=>!demo&&raw.length>0});
+
 examples();new ResizeObserver(draw).observe(cv)
 

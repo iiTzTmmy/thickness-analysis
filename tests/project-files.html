@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh"><meta charset="UTF-8"><title>本地项目保存恢复回归</title><h1>本地项目保存恢复回归</h1><p id="result">运行中</p><pre id="log"></pre><div id="frames"></div><script>
+(async()=>{
+const log=document.getElementById('log'),result=document.getElementById('result');
+let pass=0,downloads=[];
+window.saveWorkspaceFile=(blob,name)=>downloads.push({blob,name});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function assert(x,m){if(!x)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'}
+async function wait(test){for(let i=0;i<100;i++){if(test())return;await sleep(50)}throw Error('条件超时')}
+async function frame(mod){const f=document.createElement('iframe');f.width=1100;f.height=580;const ready=new Promise(r=>f.onload=r);f.src='../modules/'+mod+'/index.html';document.getElementById('frames').append(f);await ready;const w=f.contentWindow,d=f.contentDocument;await wait(()=>d.getElementById('projectSave'));return {w,d,el:id=>d.getElementById(id)}}
+function pick(ctx,id,files){const dt=new ctx.w.DataTransfer();for(const [name,body] of files)dt.items.add(new ctx.w.File([body],name,{type:'application/json'}));ctx.el(id).files=dt.files;ctx.el(id).dispatchEvent(new ctx.w.Event('change',{bubbles:true}))}
+function drop(ctx,files){const t=new ctx.w.DataTransfer();for(const [name,body] of files)t.items.add(new ctx.w.File([body],name,{type:'text/csv'}));ctx.d.dispatchEvent(new ctx.w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:t}))}
+async function snapshot(ctx){const n=downloads.length;ctx.el('projectSave').click();await wait(()=>downloads.length>n||ctx.el('projectStatus').textContent.includes('保存失败'));if(downloads.length===n)throw Error(ctx.el('projectStatus').textContent);return JSON.parse(await downloads.at(-1).blob.text())}
+async function restore(ctx,doc){pick(ctx,'projectInput',[['test.measurement-project.json',typeof doc==='string'?doc:JSON.stringify(doc)]]);await wait(()=>ctx.el('projectStatus').textContent.includes('已恢复')||ctx.el('projectStatus').textContent.includes('打开失败')||ctx.el('projectStatus').textContent.includes('已取消'));return ctx.el('projectStatus').textContent}
+try{
+  const t=await frame('thickness');
+  const demo=await snapshot(t);assert(demo.payload.demo&&demo.module==='thickness','测厚示例保存并保留示例标记');
+  drop(t,[['abc.csv','厚度(mm),测点编号\n0.500,1\n-2147.48365,2\n0.502,3\n0.504,4']]);
+  await wait(()=>t.el('load'));
+  t.el('load').click();
+  await wait(()=>t.el('source').textContent==='1 组数据');
+  assert(t.el('stats').textContent.includes('502.000'),'测厚真实导入、错误码排除与单位换算');
+  t.el('fromPt').value='2';t.el('toPt').value='4';t.el('applyPt').click();
+  t.el('showExcluded').checked=true;t.el('remove').checked=false;t.el('remove').dispatchEvent(new t.w.Event('change'));
+  t.el('conclusionLimit').value='.5';t.el('conclusionContext').value='合成测试条件';t.el('conclusionFixed').checked=true;t.el('conclusionFixed').dispatchEvent(new t.w.Event('change'));
+  let data=await snapshot(t);
+  assert(Number(data.payload.conclusion.limit)===.5&&data.payload.conclusion.context==='合成测试条件'&&data.payload.conclusion.fixed,'保存测厚结论限值与条件');
+  assert(!data.payload.demo&&data.payload.groups[0].points[1].original==='-2147.48365'&&data.payload.groups[0].points[1].row===3,'测厚导出保留无效原值、原始位置和真实标记');
+  const tStats=t.el('stats').textContent;
+  t.w.confirm=()=>false;
+  let cancelled=await restore(t,demo);
+  assert(cancelled.includes('已取消')&&t.el('stats').textContent===tStats,'取消打开保护测厚工作');
+  t.w.confirm=()=>true;
+  assert((await restore(t,{...data,version:99})).includes('不兼容')&&t.el('stats').textContent===tStats,'错误版本不修改数据');
+  const bad=JSON.parse(JSON.stringify(data));bad.payload.groups[0].points[1].row=2;
+  assert((await restore(t,bad)).includes('原始行号')&&t.el('stats').textContent===tStats,'损坏原始行号不修改数据');
+  assert((await restore(t,demo)).includes('已恢复')&&t.el('source').textContent==='示例数据','恢复测厚示例保留分类');
+  assert((await restore(t,data)).includes('已恢复')&&t.el('source').textContent==='1 组数据'&&t.el('stats').textContent===tStats,'测厚恢复重新计算同样统计');
+  assert(Number(t.el('conclusionLimit').value)===.5&&t.el('conclusionContext').value==='合成测试条件'&&!t.el('conclusionFixed').checked&&t.el('result').textContent.includes('未确认同一固定测点'),'恢复结论配置并重新核对固定位置条件');
+  assert(t.el('scope').textContent.includes('2–4')&&t.el('showExcluded').checked&&!t.el('remove').checked,'恢复分析区间和操作设置');
+  const r=await frame('repeatability');r.w.confirm=()=>true;
+  const csv='测点编号,厚度(mm)\n001,0.500\n\n002,-2147.48365\n003,0.502';
+  pick(r,'fileInput',[['A.csv',csv],['B.csv',csv]]);
+  await wait(()=>r.el('source').textContent==='2 个导入文件');
+  r.el('pointMode').value='sequence';r.el('pointLimit').value='.5';r.el('pointConfirm').checked=true;r.el('pointConfirm').dispatchEvent(new r.w.Event('change'));r.el('pointCalc').click();
+  r.el('device').checked=true;r.el('series').value='1';
+  const rs=r.el('stats').textContent,doc=await snapshot(r);
+  assert(doc.payload.files[0].rows[2].line===4&&doc.payload.files[0].rows[1].cells[0]==='001','重复性保留真实源行、测点前导零');
+  assert(doc.payload.settings.device&&doc.payload.view.pointMode==='sequence','重复性设置与匹配方式保存');
+  const wrong=await restore(r,data);assert(wrong.includes('其他分析模块')&&r.el('stats').textContent===rs,'拒绝跨模块项目');
+  assert((await restore(r,'not json')).includes('JSON')&&r.el('stats').textContent===rs,'拒绝损坏 JSON');
+  r.el('demo').click();assert(r.el('source').textContent.includes('模拟示例'),'切换为模拟示例');
+  assert((await restore(r,doc)).includes('已恢复')&&r.el('source').textContent==='2 个导入文件'&&r.el('stats').textContent===rs,'重复性真实项目重新计算还原统计');
+  assert(!r.el('pointConfirm').checked&&r.el('pointOutput').hidden&&r.el('pointMode').value==='sequence'&&Number(r.el('pointLimit').value)===.5,'恢复参数但强制重新确认同测点关系');
+  assert(r.el('series').value==='1','恢复所选趋势批次');
+  result.textContent='全部通过：'+pass+' 项';
+}catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})();
+</script></html>

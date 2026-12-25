@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const C=require('../project-file.js');
+const p={raw:['001','0.500'],value:42};const validate=x=>{C.object(x);assert.equal(x.value,42);return x};
+assert.deepEqual(C.decode(JSON.stringify(C.envelope('thickness',p)),'thickness',validate),p);
+assert.throws(()=>C.decode('not-json','thickness',validate),/JSON/);
+assert.throws(()=>C.decode(JSON.stringify(C.envelope('repeatability',p)),'thickness',validate),/其他分析模块/);
+assert.throws(()=>C.decode(JSON.stringify({...C.envelope('thickness',p),version:999}),'thickness',validate),/版本不兼容/);
+assert.throws(()=>C.decode(JSON.stringify({module:'thickness',payload:p}),'thickness',validate),/工作台/);
+assert.throws(()=>C.integer(0,1,10,'test'),/超出允许范围/);
+assert.throws(()=>C.number(Infinity),/有限数值/);
+assert.throws(()=>C.string('abcd',3),/过长/);
+assert.throws(()=>C.boolean(1),/格式无效/);
+assert.throws(()=>C.object([]),/格式无效/);
+console.log('PASS 本地项目版本/模块/数值/结构验证');

@@ -741,8 +741,9 @@
     <h1>测量数据看板</h1>
     <p class="hero-sub">
       每个坐标行含多个测量点 · 自动统计
-      <strong>最大值</strong> / <strong>最小值</strong> / <strong>误差范围</strong> · 数据仅在当前页面暂存，离开前请导出
+      <strong>最大值</strong> / <strong>最小值</strong> / <strong>误差范围</strong> · 可保存本地项目，离开前请保存
     </p>
+    <p class="hero-sub" id="projectStatus" role="status"></p>
   </header>
 
   <div class="toolbar">
@@ -774,6 +775,7 @@
     </button>
 
     <button class="tool-btn" id="btn-clear">清空全部</button>
+    <button class="tool-btn" type="button" id="projectSave">保存项目</button><button class="tool-btn" type="button" id="projectLoad">恢复项目</button><input hidden type="file" id="projectFile" accept=".json">
 
     <div class="search-wrap">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg>
@@ -836,6 +838,7 @@
 <div class="toast" id="toast"></div>
 <input type="file" id="file-input" accept=".csv,text/csv" multiple hidden>
 
+<script src="../../project-file.js?v=1"></script>
 <script>
 "use strict";
 if (window.parent !== window) document.documentElement.classList.add("embedded");
@@ -1610,7 +1613,9 @@ function createEmptyDataset(){
   toast("已创建空白数据组");
 }
 
+let dashboardReading=false;
 async function handleFiles(fileList){
+  if(dashboardReading)return;dashboardReading=true;try{
   const files = Array.from(fileList || []).filter(
     f => /\.csv$/i.test(f.name) || f.type === "text/csv"
   );
@@ -1629,6 +1634,7 @@ async function handleFiles(fileList){
     state.undoStack.pop();
     updateUndoRedoButtons();
   }
+}finally{dashboardReading=false}
 }
 
 async function deleteRow(dsIndex, rowIndex){
@@ -1923,6 +1929,7 @@ const searchInput = $("search-input");
 const searchClear = $("search-clear");
 
 const applySearch = debounce(v => {
+  if(v!==searchInput.value)return;
   commitEditing();
   state.search = v;
   renderCards();
@@ -2105,6 +2112,47 @@ document.addEventListener("keydown", e => {
   }
 });
 
+/* Local project contains editable table content and current view, not history. */
+(()=>{
+ const P=MeasurementProject;
+ P.bind({module:'data-dashboard',saveButton:'projectSave',loadButton:'projectLoad',input:'projectFile',status:'projectStatus',canOperate:()=>!dashboardReading,hasData:()=>state.datasets.length>0,
+ snapshot(){
+  commitEditing();P.assert(!editing,'请先完成当前单元格编辑。');P.assert(state.datasets.length>0,'请先导入或创建数据组。');
+  return {datasets:state.datasets,search:searchInput.value,fitScreen:state.fitScreen};
+ },
+ validate(v){
+  P.object(v,'测量数据看板项目');P.assert(Array.isArray(v.datasets)&&v.datasets.length>0&&v.datasets.length<=1000,'数据组数量无效。');
+  let cells=0,totalRows=0;const datasets=v.datasets.map(d=>{
+   P.object(d,'数据组');P.assert(Array.isArray(d.points)&&d.points.length<=2000,'测量列数无效。');
+   const points=d.points.map(x=>P.string(x,1000,'测量列名'));
+   P.assert(Array.isArray(d.rows),'数据组缺少坐标记录。');totalRows+=d.rows.length;cells+=d.rows.length*(points.length+5);
+   P.assert(totalRows<=50000&&cells<=1000000,'看板项目超过 50,000 行或 1,000,000 个单元格。');
+   const decimals=P.integer(d.decimals,0,100,'小数位数');
+   const autoMax=P.boolean(d.autoMax,'自动最大值'),autoMin=P.boolean(d.autoMin,'自动最小值'),autoRange=P.boolean(d.autoRange,'自动极差');
+   const rows=d.rows.map(r=>{
+    P.object(r,'坐标记录');P.assert(Array.isArray(r.vals)&&r.vals.length===points.length,'测量点列数不匹配。');
+    const row={x:P.string(r.x,10000,'X 坐标'),y:P.string(r.y,10000,'Y 坐标'),vals:r.vals.map(x=>P.string(x,10000,'测量值')),max:P.string(r.max,10000,'最大值'),min:P.string(r.min,10000,'最小值'),range:P.string(r.range,10000,'误差范围')};
+    // Source-provided statistics remain editable source fields; automatic
+    // fields are reconstructed from the saved measurement cells.
+    const nums=row.vals.filter(v=>v!==''&&Number.isFinite(Number(v))).map(Number);
+    const precision=Math.min(100,Math.max(decimals,maxDecimals(row.vals)));
+    if(autoMax)row.max=nums.length?Math.max(...nums).toFixed(precision):'';
+    if(autoMin)row.min=nums.length?Math.min(...nums).toFixed(precision):'';
+    if(autoRange)row.range=row.max!==''&&row.min!==''&&Number.isFinite(Number(row.max)-Number(row.min))?(Number(row.max)-Number(row.min)).toFixed(precision):'';
+    return row;
+   });
+   let sort=null;
+   if(d._sortBy!==null){P.object(d._sortBy,'排序');sort={key:P.enumeration(d._sortBy.key,['x','y','max','min','range',...points.map((p,i)=>'v'+i)],'排序列'),dir:P.enumeration(d._sortBy.dir,[1,-1],'排序方向')}}
+   return {name:P.string(d.name,1000,'数据组名'),source:P.string(d.source,2000,'来源'),points,rows,decimals,autoMax,autoMin,autoRange,_sortBy:sort,_collapsed:P.boolean(d._collapsed,'折叠状态')};
+  });
+  return {datasets,search:P.string(v.search,10000,'搜索内容'),fitScreen:P.boolean(v.fitScreen,'一屏显示')};
+ },
+ restore(v){
+  editing=null;closeAllMenus();state.datasets=v.datasets;state.undoStack=[];state.redoStack=[];
+  state.search=v.search;state.fitScreen=v.fitScreen;searchInput.value=v.search;searchClear.classList.toggle('show',!!v.search);$('btn-fit').classList.toggle('active',v.fitScreen);renderAll();
+ }
+ });
+})();
 /* ================= 启动 ================= */
 renderAll();
 </script>
