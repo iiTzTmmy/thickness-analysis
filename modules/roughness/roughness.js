@@ -28,4 +28,55 @@ function csvCell(v){let s=String(v??'');if(/^[=+@-]/.test(s)&&!Number.isFinite(C
 function out(v){return Number.isFinite(v)?v:''}
 $('exportCSV').onclick=()=>{if(!result)return;let r=result,p=r.filtered?'R':'P',rows=[['分析文件',records().name],['轮廓类型',p==='R'?'高斯残差（工程辅助）':'调平P轮廓'],['调平',$('level').value],['截止波长(mm)',r.filtered?$('cutoff').value:'不适用'],['采样间距(mm)',r.dx],['评价长度(mm)',r.span],['分段长度(mm)',r.m.segmentActual],['完整段',r.m.n],['滤波单侧排除点',r.radius],['参数','μm'],...['a','q','p','v','t','z'].map(k=>[p+k,out(r.m[k])]),['原始行','X(mm)','原始Z','换算Z(μm)','调平(μm)','中线(μm)','评价轮廓(μm)','纳入评价','排除原因']];let map=new Map(r.ps.map((p,i)=>[p.line,i]));for(let pt of prep.points){let i=map.get(pt.line),q=i!==undefined,used=q&&i>=r.start&&i<r.end;rows.push([pt.line,out(pt.x),pt.raw,out(pt.z),q?out(r.lev[i]):'',q?out(r.low[i]):'',q?out(r.v[i]):'',used?'是':'否',pt.reason||(!q?'非所选段/范围':used?'':i<r.radius||i>=r.ps.length-r.radius?'滤波边缘':'评价长度之外')])}save(new Blob(['\uFEFF'+rows.map(a=>a.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'粗糙度分析_'+p+'.csv')};
 $('exportPNG').onclick=()=>{if(!result)return;let c=document.createElement('canvas');c.width=2400;c.height=960;let x=c.getContext('2d');x.scale(2,2);paint(x,1200,480,true);c.toBlob(b=>{if(b)save(b,'粗糙度轮廓.png')},'image/png')};renderFiles();draw();
+
+// Explicit project restores the selected file, source mapping and processing settings.
+function bindRoughProject(){
+  const P=MeasurementProject,V=MeasurementProfileProject;
+  const settingsKeys=['extra','cutoff','segment','lo','hi','length'];
+  function settings(s){
+    P.object(s,'粗糙度设置');let o={device:P.boolean(s.device,'设备无效码'),level:P.enumeration(s.level,['linear','mean'],'调平方式'),mode:P.enumeration(s.mode,['filtered','primary'],'轮廓模式'),view:P.enumeration(s.view,['raw','primary','result'],'显示轮廓'),run:P.integer(s.run,-1,250000,'连续轮廓段')};
+    for(const key of settingsKeys)o[key]=key==='extra'?V.field(s[key],'额外无效码',10000):V.numericField(s[key],key);
+    return o;
+  }
+  P.bind({
+    module:'roughness',saveButton:'projectSave',loadButton:'projectLoad',input:'projectFile',status:'projectStatus',
+    canOperate:()=>!importer.busy,hasData:()=>files.length>0||$('paste').value.trim()!=='',
+    snapshot(){
+      P.assert(files.length>0,'请先导入轮廓记录。');
+      const records=files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,x:f.x,z:f.z,xunit:f.xunit,zunit:f.zunit,pitch:f.pitch}));
+      V.total(records,1000000);
+      const s={device:$('device').checked,level:$('level').value,mode:$('mode').value,view:$('view').value,run:$('run').value===''?-1:Number($('run').value)};
+      for(const key of settingsKeys)s[key]=$(key).value;
+      return {files:records,index,sim,settings:s,calculated:!!result,paste:$('paste').value};
+    },
+    validate(data){
+      P.object(data,'粗糙度项目');V.total(data.files,1000000);
+      const staged=data.files.map(f=>{
+        const rows=V.rows(f.rows,250000),r={name:V.field(f.name,'文件名',1000),rows,delimiter:P.enumeration(f.delimiter,[',','\t',';'],'分隔符'),header:P.integer(f.header,-1,rows.length-1,'表头记录号'),pitch:V.numericField(f.pitch,'采样间距')};
+        const h=C.headers(r);for(const key of ['x','z']){r[key]=P.integer(f[key],-1,h.length-1,'列映射');r[key+'unit']=P.enumeration(f[key+'unit'],['','mm','μm','nm'],'输入单位')}
+        return r;
+      });
+      const current=V.selected(data.index,staged.length),s=settings(data.settings),calculated=P.boolean(data.calculated,'已计算标识');
+      if(calculated){
+        const extra=s.extra.trim()?s.extra.split(/[,，;；\s]+/).filter(Boolean).map(C.num):[];
+        P.assert(extra.every(Number.isFinite),'自定义无效码非法。');
+        const pre=C.prepare(staged[current],{device:s.device,extra});
+        const options={run:s.run,level:s.level,filtered:s.mode==='filtered',cutoff:C.num(s.cutoff),lo:C.num(s.lo),hi:C.num(s.hi),length:C.num(s.length),segment:C.num(s.segment)};
+        P.assert(options.segment>0,'分段长度需为正值。');
+        const computed=C.analyze(pre,options);P.assert(Number.isFinite(computed.m.a),'无法恢复有效粗糙度值。');
+      }
+      return {files:staged,index:current,sim:P.boolean(data.sim,'模拟标识'),settings:s,calculated,paste:V.field(data.paste,'粘贴草稿',20000000)};
+    },
+    restore(data){
+      files.splice(0,files.length,...data.files);index=data.index;sim=data.sim;prep=null;result=null;
+      const s=data.settings;$('device').checked=s.device;$('level').value=s.level;$('mode').value=s.mode;$('view').value=s.view;
+      for(const key of settingsKeys)$(key).value=s[key];
+      $('paste').value=data.paste;renderFiles();mapping();
+      if(s.run>=0&&Array.from($('run').options).some(o=>Number(o.value)===s.run)){$('run').value=String(s.run);calculate()}
+      if(!data.calculated&&!result)clearResult('项目已恢复，请核对轮廓设置后计算。');
+      status('importStatus','已恢复本地轮廓项目：'+files.length+' 个文件。');
+    }
+  });
+}
+bindRoughProject();
 })();

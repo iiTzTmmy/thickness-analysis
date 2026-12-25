@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>本地测量项目恢复回归</title><h1>本地测量项目恢复回归</h1><p id="result">运行中</p><pre id="log"></pre><div id="frames"></div><script>
+(async()=>{
+const result=document.getElementById('result'),log=document.getElementById('log'),frames=document.getElementById('frames');let pass=0,saved=null;
+window.saveWorkspaceFile=(blob,name)=>{saved={blob,name}};
+const assert=(v,m)=>{if(!v)throw Error(m);pass++;log.textContent+='PASS '+m+'\n'};
+async function wait(test){for(let i=0;i<180;i++){if(test())return;await new Promise(r=>setTimeout(r,50))}throw Error('等待条件超时')}
+async function frame(module){const f=document.createElement('iframe');f.width=1100;f.height=650;f.src='../modules/'+module+'/index.html';frames.append(f);await wait(()=>f.contentDocument?.getElementById('projectSave'));await new Promise(r=>f.readyState==='complete'?r():setTimeout(r,150));await wait(()=>f.contentWindow.MeasurementProject);return {w:f.contentWindow,d:f.contentDocument,el:id=>f.contentDocument.getElementById(id)}}
+async function save(c){saved=null;c.el('projectSave').click();await wait(()=>saved||c.el('projectStatus').textContent.includes('保存失败'));if(!saved)throw Error(c.el('projectStatus').textContent);return JSON.parse(await saved.blob.text())}
+async function load(c,x,ok=true){c.w.confirm=()=>ok;const dt=new c.w.DataTransfer();dt.items.add(new c.w.File([JSON.stringify(x)],'test.measurement-project.json',{type:'application/json'}));c.el('projectFile').files=dt.files;c.el('projectFile').dispatchEvent(new c.w.Event('change',{bubbles:true}));await wait(()=>/项目已恢复|打开失败|已取消打开/.test(c.el('projectStatus').textContent));return c.el('projectStatus').textContent}
+function importCsv(c,id,body){const dt=new c.w.DataTransfer();dt.items.add(new c.w.File([body],'sample.csv',{type:'text/csv'}));c.el(id).files=dt.files;c.el(id).dispatchEvent(new c.w.Event('change',{bubbles:true}))}
+try{
+ const step=await frame('step');step.el('demo').click();await wait(()=>step.el('metrics').textContent.includes('25.'));const stepOld=step.el('metrics').textContent,stepProject=await save(step);
+ assert(stepProject.module==='step'&&stepProject.payload.files[0].rows.length===161,'段差工程保存原始行与设置');
+ await load(step,stepProject,false);assert(step.el('projectStatus').textContent.includes('取消')&&step.el('metrics').textContent===stepOld,'段差取消恢复保留原数据');
+ const badStep=JSON.parse(JSON.stringify(stepProject));badStep.payload.files[0].rows[1].line=1;await load(step,badStep);assert(step.el('projectStatus').textContent.includes('失败')&&step.el('metrics').textContent===stepOld,'段差拒绝错误源行，不清除结果');
+ step.w.confirm=()=>true;step.el('clear').click();await load(step,stepProject);assert(step.el('metrics').textContent===stepOld&&step.el('device').checked===false&&step.el('level').checked===true,'段差恢复 ROI、去倾斜与结果');
+ const rough=await frame('roughness');rough.el('demo').click();await wait(()=>rough.el('metrics').textContent.includes('1.2646'));const roughOld=rough.el('metrics').textContent,roughProject=await save(rough);
+ assert(roughProject.module==='roughness'&&roughProject.payload.files[0].rows.length>1900,'粗糙度工程保存采样数据');
+ rough.el('clear').click();await load(rough,roughProject);assert(rough.el('metrics').textContent===roughOld&&rough.el('source').textContent==='模拟示例','粗糙度恢复滤波、选区及模拟分类');
+ await load(rough,stepProject);assert(rough.el('projectStatus').textContent.includes('其他分析模块')&&rough.el('metrics').textContent===roughOld,'拒绝跨模块工程');
+ const flat=await frame('flatness');flat.el('demo').click();await wait(()=>!flat.el('export').disabled);
+ const flatOld=flat.el('res').textContent,flatProject=await save(flat);assert(flatProject.module==='flatness'&&flatProject.payload.text.includes('120,90,0.024'),'平面度保存原始数据文本');
+ flat.el('clear').click();await load(flat,flatProject);await wait(()=>!flat.el('export').disabled);assert(flat.el('res').textContent===flatOld&&flat.el('input').value===flatProject.payload.text,'平面度重新拟合，结果一致');
+ const invalid=JSON.parse(JSON.stringify(flatProject));invalid.payload.text='error';await load(flat,invalid);assert(flat.el('projectStatus').textContent.includes('失败')&&flat.el('res').textContent===flatOld,'平面度无效项目保护');
+ const dash=await frame('data-dashboard');importCsv(dash,'file-input','X,Y,#1,#2,#3\n1,2,10,13,11');await wait(()=>dash.el('cards').textContent.includes('sample'));const dashOld=dash.el('cards').textContent,dashProject=await save(dash);
+ assert(dashProject.module==='data-dashboard'&&dashProject.payload.datasets[0].rows[0].max==='13','看板保存数据和派生字段');
+ await load(dash,dashProject);assert(dash.el('cards').textContent===dashOld,'看板恢复编辑数据与统计');
+ const bad=JSON.parse(JSON.stringify(dashProject));bad.payload.datasets[0].rows[0].vals=[];await load(dash,bad);assert(dash.el('projectStatus').textContent.includes('失败')&&dash.el('cards').textContent===dashOld,'看板拒绝列数不一致项目');
+ result.textContent='全部通过：'+pass+' 项';
+}catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})();
+</script></html>

@@ -3,7 +3,9 @@ function report(){
 }
 function saveReport(excel){let info=[['测厚测试报告',new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],['数据质量',$('quality').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
 if(excel==='pdf')return htmlReport(info,true)
+if(testConclusion)info.push(['独立批内 3σ 上限（μm）',testConclusion.limit.text],['固定位置重复测量',testConclusion.fixed?'已确认':'未确认']);
 if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
+if(testConclusion)sheets.push(['批内3σ证据',[testConclusion.headers,...testConclusion.rawEvidence]]);
 sheets.push(['导入映射',[['批次','文件','列甲','列乙','原始单位','换算方式','基准','设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.invalid,g.filtered])]]);for(let g of groups)for(let p of g.a){if(!a||a.length>=100001){a=[pointHead];sheets.push(['测点明细'+(sheets.length-1),a])}a.push(point(g,p))}
 blob=xlsx(sheets)
 }else{blob=new Blob([htmlReport(info)],{type:'text/html;charset=utf-8'})}
@@ -33,7 +35,8 @@ function htmlReport(info,direct=false){
   const cells=r=>r.map(x=>'<td>'+esc(x)+'</td>').join('')
   const body=rows.map(([batch,...values],i)=>`<tr><th scope="row"><i style="background:${col(i)}"></i>${esc(batch)}</th>${cells(values)}</tr>`).join('')
   const combined=groups.length>1?`<tr class="sum"><th scope="row">合并统计</th>${cells([used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]])}</tr>`:''
-  const settings=[['分析区间',scopeLabel()],['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']]
+  const settings=[['分析区间',scopeLabel()],['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']];
+  if(testConclusion)settings.push(['独立批内 3σ 上限（μm）',testConclusion.limit.text],['固定位置连续重复',testConclusion.fixed?'已确认':'未确认'])
   const hint=$('hint').textContent.replace(' · 拖动旋转','')
   // Use a consistent image size even when exporting from a narrow screen.
   let image
@@ -46,7 +49,7 @@ function htmlReport(info,direct=false){
   const pdfData={
     date:'生成时间  '+info[0][1],source:info[1][1],fields:badges,metrics:metrics.map(m=>m.slice(0,2)),
     counts:'总测点 '+total(all.length)+'     纳入统计 '+total(used)+'     已剔除 '+total(all.length-used)+'     最小值 '+f(range.min)+' μm     最大值 '+f(range.max)+' μm',
-    summary:$('result').textContent,title,hint,headers,settings,note:'标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
+    summary:$('result').textContent,conclusionEvidence:testConclusion?{headers:testConclusion.headers,rows:testConclusion.evidence}:null,title,hint,headers,settings,note:'标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
     legend:[...groups.map((g,i)=>[g.b,col(i)]),['异常点','#ef7625']],
     map:mode?[groups[gridIndex].b,f(groups[gridIndex].t.min),f(groups[gridIndex].t.max)]:null,
     rows:groups.length>1?[...rows,['合并统计',used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]]]:rows,
@@ -128,6 +131,7 @@ footer{margin-top:17px;font-size:13px}
 ${!mode&&!valid.length?'<p>没有有效测点。</p>':''}<div class="plot"><img alt="${title}，${sample}" src="${image}"></div><figcaption>${esc(hint)}</figcaption></figure>
 <section><div class="split"><h2>重复测量对比</h2><span class="muted">厚度与偏差单位　μm</span></div>
 <div class="scroll"><table><thead><tr>${headers.map(n=>'<th scope="col">'+esc(n)+'</th>').join('')}</tr></thead><tbody>${body}${combined}</tbody></table></div></section>
+${testConclusion?`<section><h2>分批 3σ 判定与证据</h2><div class="scroll"><table><thead><tr>${testConclusion.headers.map(n=>'<th scope="col">'+esc(n)+'</th>').join('')}</tr></thead><tbody>${testConclusion.evidence.map(r=>'<tr><th scope="row">'+esc(r[0])+'</th>'+cells(r.slice(1))+'</tr>').join('')}</tbody></table></div><p class="muted">判定采用未四舍五入 3σ，独立于厚度上下限；相邻差仅在确认固定位置连续采样时计算。</p></section>`:''}
 <section><h2>分析参数与计算说明</h2><dl class="params">${fields(settings)}</dl>
 <p class="muted note">标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。</p></section>
 </article><footer><span>测厚分析台 · ${sample}</span><span>离线报告 · 图表为导出时的快照</span></footer></main>
@@ -209,10 +213,15 @@ function buildPdf(data,chart,canvas){
   })
   y+=101;text(data.counts,46,y,17,muted,false,906);y+=14
   const notes=lines(data.summary,866,17)
-  ensure(72+notes.length*26)
-  rect(46,y,908,54+notes.length*26,'#edf5ff');rect(46,y,5,54+notes.length*26,blue)
-  text('测试结论',65,y+29,19,blue,true);y+=53
-  notes.forEach(s=>{text(s,65,y,17);y+=26});y+=13
+  let noff=0
+  while(noff<notes.length){
+    ensure(100)
+    const count=Math.max(1,Math.min(notes.length-noff,Math.floor((1338-y-67)/26)))
+    rect(46,y,908,54+count*26,'#edf5ff');rect(46,y,5,54+count*26,blue)
+    text(noff?'测试结论（续）':'测试结论',65,y+29,19,blue,true);y+=53
+    notes.slice(noff,noff+count).forEach(s=>{text(s,65,y,17);y+=26});y+=13
+    noff+=count
+  }
   ensure(440)
   heading(data.title,'厚度单位  μm')
   if(data.map){
@@ -255,6 +264,32 @@ function buildPdf(data,chart,canvas){
       y+=h;off+=count;rect(46,y-1,908,1,'#dce5f0')
     }
   })
+  if(data.conclusionEvidence){
+    const widths=[180,63,91,82,97,79,105,65,146]
+    const starts=widths.map((_,i)=>46+widths.slice(0,i).reduce((a,b)=>a+b,0))
+    function evidenceHead(){
+      heading('分批 3σ 判定与证据')
+      rect(46,y,908,45,'#edf3fc')
+      const labels=['测量批次','有效 N','均值','样本 SD','批内 3σ','极差','相邻最大差','相邻对数','3σ 上限结果']
+      labels.forEach((s,i)=>text(s,starts[i]+5,y+19,15,muted,true,widths[i]-10))
+      labels.forEach((s,i)=>{if(i>=2&&i<=6)text('μm',starts[i]+5,y+36,13,muted,false,widths[i]-10)})
+      y+=45
+    }
+    ensure(117);evidenceHead()
+    data.conclusionEvidence.rows.forEach((r,i)=>{
+      const cells=r.map((v,j)=>lines(v,widths[j]-10,14))
+      const n=Math.max(...cells.map(v=>v.length));let off=0
+      while(off<n){
+        if(ensure(42))evidenceHead()
+        const count=Math.min(n-off,Math.floor((1338-y-12)/20))
+        if(count<1){finish();start();evidenceHead();continue}
+        const h=12+20*count
+        if(i%2===0)rect(46,y,908,h,'#f7f9fd')
+        cells.forEach((v,j)=>v.slice(off,off+count).forEach((line,k)=>text(line,starts[j]+5,y+20+k*20,14,navy,false,widths[j]-10)))
+        y+=h;off+=count
+      }
+    })
+  }
   y+=9;const desc=lines(data.note,902,16)
   ensure(205+desc.length*23);heading('分析参数与计算说明');fields(data.settings,3)
   desc.forEach(s=>{ensure(25);text(s,46,y+17,16,muted);y+=23})

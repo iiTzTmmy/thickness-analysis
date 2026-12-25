@@ -136,6 +136,7 @@ canvas{min-height:200px;touch-action:none;cursor:grab}canvas.dragging{cursor:gra
 <input type="file" id="fileInput" accept=".csv,.txt,.tsv" hidden>
 <button class="ghost" id="demo">示例</button><button class="ghost" id="clear">清空</button>
 </div>
+<div class="row"><button class="ghost" id="projectSave" type="button">保存项目</button><button class="ghost" id="projectLoad" type="button">恢复项目</button><input type="file" id="projectFile" accept=".json" hidden></div><p class="hint">项目内含原始测量文本、映射及单位设置，恢复后重新评定；文件仅存于本地，请妥善保管。</p><p class="hint" id="projectStatus" role="status"></p>
 <div class="settings">
 <label>XY 输入单位 <select id="xyUnit"><option>mm</option><option>µm</option><option>m</option></select></label>
 <label>Z 输入单位 <select id="zUnit"><option>mm</option><option>µm</option><option>m</option></select></label>
@@ -183,7 +184,7 @@ canvas{min-height:200px;touch-action:none;cursor:grab}canvas.dragging{cursor:gra
 </section>
 </div>
 </main>
-<script src="../../module-import.js?v=1"></script><script id="core">'use strict';
+<script src="../../project-file.js?v=1"></script><script src="../../module-import.js?v=1"></script><script id="core">'use strict';
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const normal=a=>{const h=Math.hypot(...a);return a.map(x=>x/h)};
@@ -1028,4 +1029,30 @@ mapCanvas.addEventListener('pointermove',e=>{
 mapCanvas.addEventListener('click',e=>{const p=nearestPoint(e);if(p)selectPoint(p.i,p.ties);});
 window.addEventListener('beforeunload',e=>{if(input.value.trim()&&fileName!=='内置示例'){e.preventDefault();e.returnValue='';}});
 resetResult();
+// Flatness project stores the original text rather than serialized fitted planes.
+(()=>{
+ const P=MeasurementProject,units=['mm','µm','m'];
+ P.bind({module:'flatness',saveButton:'projectSave',loadButton:'projectLoad',input:'projectFile',status:'projectStatus',
+ canOperate:()=>!fileImporter.busy&&!worker,hasData:()=>input.value.trim()!=='',
+ snapshot(){
+  P.assert(input.value.trim()!=='','请先导入原始测点。');
+  return {text:input.value,name:fileName,field:fs.value||'auto',xyUnit:$('xyUnit').value,zUnit:$('zUnit').value,outUnit:$('outUnit').value,ignore:$('ignore').checked,plotMode:$('plotMode').value,deviationLimit:$('deviationLimit').value,view:{az:viewState.az,el:viewState.el}};
+ },
+ validate(v){
+  P.object(v,'平面度项目');const text=P.string(v.text,24000000,'原始测量文本');
+  P.assert(text.trim()!==''&&!text.includes('\0'),'原始测量文本无效。');
+  const src=parseSource(text);P.assert(src.fields.length>0&&src.fields.some(f=>f.count>=3),'未找到至少三点的高度字段。');
+  const field=P.enumeration(v.field,['auto',...src.fields.map((f,i)=>String(i))],'高度字段');
+  const xyUnit=P.enumeration(v.xyUnit,units,'XY 单位'),zUnit=P.enumeration(v.zUnit,units,'Z 单位'),outUnit=P.enumeration(v.outUnit,units,'输出单位'),ignore=P.boolean(v.ignore,'设备无效码'),plotMode=P.enumeration(v.plotMode,['ls','mz'],'拟合展示');
+  const deviationLimit=P.string(v.deviationLimit,100,'偏差筛选');P.assert(deviationLimit===''||Number.isFinite(num(deviationLimit))&&num(deviationLimit)>=0,'偏差筛选无效。');
+  P.object(v.view,'视角');const az=P.number(v.view.az,'方位角'),el=P.number(v.view.el,'仰角');P.assert(el>=-1.55&&el<=1.55,'视角越界。');
+  let name=P.string(v.name,1000,'源文件名');if(name==='内置示例'&&text!==DEMO)name='恢复项目';
+  return {text,name,field,xyUnit,zUnit,outUnit,ignore,plotMode,deviationLimit,view:{az,el}};
+ },
+ restore(v){
+  cancel();resetSource();input.value=v.text;fileName=v.name;
+  $('xyUnit').value=v.xyUnit;$('zUnit').value=v.zUnit;$('ignore').checked=v.ignore;$('deviationLimit').value='';$('outUnit').value=v.outUnit;$('outUnit').onchange();$('deviationLimit').value=v.deviationLimit;$('plotMode').value=v.plotMode;viewState=v.view;
+  parse();fs.value=v.field;compute();
+ }});
+})();
 </script></body></html>
