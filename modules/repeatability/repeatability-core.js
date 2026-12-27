@@ -1,21 +1,17 @@
 /* 重复性分析核心：输入数据只在浏览器内处理。 */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RepeatabilityCore=api})(typeof globalThis==='object'?globalThis:this, function(){
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('../../measurement-input.js'):root.MeasurementInput);if(typeof module==='object'&&module.exports)module.exports=api;else root.RepeatabilityCore=api})(typeof globalThis==='object'?globalThis:this, function(input){
 'use strict';
-const UNIT={'μm':1,mm:1000,nm:.001};
-const CODES={'μm':[-2147,-2147483648,-2147483.647,-2147483.648,-2147483.65,2147483.647,2147483.65],mm:[-2147,-2147483648,-2147.483647,-2147.483648,-2147.48365,2147.483647,2147.48365],nm:[-2147,-2147483648,-2147483647,2147483647]};
+const {UNIT,CODES,unitFromHeader,parseCsv,chooseDelimiter,DEFAULT_UNIT}=input;
 const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\s\u3000:：_\-]/g,'');
 function number(v){let s=String(v??'').trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s))return NaN;let n=Number(s);return Number.isFinite(n)?n:NaN}
-function parseCsv(s,sep=',',limit=Infinity){let out=[],row=[],v='',quoted=false,line=1,start=1;const emit=()=>{row.push(v.trim());if(row.some(x=>x!==''))out.push({cells:row,line:start});row=[];v='';start=line+1};
-s=String(s).replace(/^\uFEFF/,'');for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){v+='"';i++}else if(quoted||v.trim()==='')quoted=!quoted;else v+=c}else if(!quoted&&c===sep){row.push(v.trim());v=''}else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&s[i+1]==='\n')i++;emit();line++;if(out.length>=limit)return out}else{v+=c;if(c==='\n')line++}}if(quoted)throw Error('CSV 引号未闭合');if(v||row.length)emit();return out}
-function chooseDelimiter(s){let best=',',score=-1;for(let d of [',','\t',';']){let rows;try{rows=parseCsv(s,d,40)}catch{continue}let counts=new Map();for(let r of rows){let n=r.cells.length;if(n>1)counts.set(n,(counts.get(n)||0)+1)}let sc=0;for(let [n,k] of counts)sc=Math.max(sc,k*100+Math.min(n,80));if(sc>score){score=sc;best=d}}return best}
 const measurementRank=v=>{let s=norm(v);return /厚度|测厚|thick|膜厚/.test(s)?3:/距离|位移|distance|dist|displacement/.test(s)?2:/测量值|measurement|value|高度|height/.test(s)?1:0};
 const idHeader=v=>/^(测点编号|测点|采样序号|采样编号|点号|点编号|序号|index|sampleid|pointid)$/.test(norm(v));
-function unitFromHeader(h){let s=String(h??'').normalize('NFKC');if(/(?:μ|µ|u)m\b|微米/i.test(s))return 'μm';if(/mm\b|毫米/i.test(s))return 'mm';if(/nm\b|纳米/i.test(s))return 'nm';return ''}
 function chooseHeader(rows){let best=-1,score=0;for(let i=0;i<Math.min(80,rows.length-1);i++){let h=rows[i].cells;let rank=Math.max(0,...h.map(measurementRank));if(rank>score){score=rank;best=i}}if(best>=0)return best;let idx=rows.findIndex((r,i)=>i<rows.length-1&&r.cells.length>1&&r.cells.some(v=>v&&!Number.isFinite(number(v)))&&rows[i+1].cells.some(v=>Number.isFinite(number(v))));return idx>=0?idx:0}
 function columns(rec){return rec.header<0?Array.from({length:rec.rows[0]?.cells.length||0},(_,i)=>'列 '+(i+1)):rec.rows[rec.header]?.cells||[]}
 function autoColumn(headers){let best=Math.max(0,...headers.map(measurementRank));let candidates=headers.map((v,i)=>measurementRank(v)===best&&best>0?i:-1).filter(i=>i>=0);return candidates.length===1?candidates[0]:-1}
-function setupRecord(name,text){let delimiter=chooseDelimiter(text),rows=parseCsv(text,delimiter);if(rows.length<2)throw Error('数据不足，至少需要一行表头和一行测量数据');let rec={name,rows,delimiter,header:chooseHeader(rows),col:-1,point:-1,unit:'auto'};let hs=columns(rec);rec.col=autoColumn(hs);rec.point=hs.findIndex(idHeader);return rec}
-function selectedUnit(rec){return rec.unit==='auto'?(unitFromHeader(columns(rec)[rec.col])||'mm'):rec.unit}
+function setupRecord(name,text){let delimiter=chooseDelimiter(text),rows=parseCsv(text,delimiter);return fromRows(name,rows,delimiter)}
+function fromRows(name,rows,delimiter){if(rows.length<2)throw Error('数据不足，至少需要一行表头和一行测量数据');let rec={name,rows,delimiter,header:chooseHeader(rows),col:-1,point:-1,unit:'auto'};let hs=columns(rec);rec.col=autoColumn(hs);rec.point=hs.findIndex(idHeader);return rec}
+function selectedUnit(rec){return rec.unit==='auto'?(unitFromHeader(columns(rec)[rec.col])||DEFAULT_UNIT):rec.unit}
 function matchHeader(source,target,col){if(col<0)return -1;let key=norm(columns(source)[col]),hs=columns(target),matches=hs.map((x,i)=>norm(x)===key?i:-1).filter(x=>x>=0);return key&&matches.length===1&&columns(source).filter(x=>norm(x)===key).length===1?matches[0]:-1}
 function stats(values){let n=0,mean=0,m2=0,min=Infinity,max=-Infinity;for(let v of values){if(!Number.isFinite(v))continue;n++;let delta=v-mean;mean+=delta/n;m2+=delta*(v-mean);min=Math.min(min,v);max=Math.max(max,v)}return {n,mean:n?mean:NaN,sd:n>1?Math.sqrt(Math.max(0,m2/(n-1))):NaN,min:n?min:NaN,max:n?max:NaN,range:n?max-min:NaN}}
 function median(a){let s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
@@ -28,5 +24,5 @@ if(opts.mad){let valid=points.filter(p=>p.use).map(p=>p.value);if(valid.length>=
 return {name:rec.name,unit,rows:rows.length,points,counts,examples,stats:stats((function*(){for(const p of points)if(p.use)yield p.value})()),unmapped:false}}
 function strongestStep(points){let ds=[],prev=null;for(let p of points){if(p.use&&prev&&p.i===prev.i+1)ds.push({i:p.i,d:Math.abs(p.value-prev.value)});prev=p.use?p:null}if(ds.length<10)return null;const sorted=ds.slice().sort((a,b)=>b.d-a.d),best=sorted[0],other=sorted.find(x=>Math.abs(x.i-best.i)>2),base=median(ds.map(x=>x.d));if(!(best.d>Math.max(1e-9,base*8)))return null;if(other&&other.d>=best.d*.7)return null;return best.i}
 function align(results){let usable=results.filter(r=>r.stats.n>0);if(usable.length<2)return {ok:false,message:'至少需要两个有效批次'};let anchors=usable.map(r=>strongestStep(r.points));if(anchors.some(a=>a===null))return {ok:false,message:'存在不明确或多个相似突变，未自动对齐'};let ref=anchors[0],offsets=new Map(usable.map((r,i)=>[r,ref-anchors[i]]));return {ok:true,offsets,anchors,message:'仅水平平移曲线，不改变高度、统计或原始采样序号'}}
-return {UNIT,CODES,norm,number,parseCsv,chooseDelimiter,chooseHeader,columns,autoColumn,unitFromHeader,selectedUnit,setupRecord,matchHeader,stats,analyze,strongestStep,align,idHeader};
+return {fromRows,UNIT,CODES,norm,number,parseCsv,chooseDelimiter,chooseHeader,columns,autoColumn,unitFromHeader,selectedUnit,setupRecord,matchHeader,stats,analyze,strongestStep,align,idHeader};
 });

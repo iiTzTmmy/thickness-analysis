@@ -2,6 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const app=fs.readFileSync('app.js','utf8'), exportJs=fs.readFileSync('export.js','utf8');
 const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',selectedIndex:0,checked:true,innerHTML:'',textContent:'',style:{},getContext:()=>({})});return nodes.get(id)};
 const c=vm.createContext({devicePixelRatio:1,document:{getElementById:node,querySelectorAll:()=>[],},console,TextEncoder,Blob,URL,Number,Math,Set,Map});
+vm.runInContext(fs.readFileSync('measurement-input.js','utf8'),c);
 vm.runInContext(app.replace(/examples\(\);new ResizeObserver\(draw\).observe\(cv\)\s*$/,''),c);
 vm.runInContext(exportJs,c);
 let result=vm.runInContext(`
@@ -45,3 +46,4 @@ run('filters()')
 assert.equal(run('interval'),null)
 assert.equal(run('all.length'),8)
 console.log('PASS inclusive intervals, unequal batches, threshold boundaries, invalid points, filters and reset')
+

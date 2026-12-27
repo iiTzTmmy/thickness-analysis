@@ -1,0 +1,110 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const I=require('../measurement-input.js');
+const R=require('../modules/repeatability/repeatability-core.js');
+const file=(...parts)=>Object.assign(new Blob(parts),{name:'scan.csv'});
+const csv='测点编号,厚度(mm)\r\n001,0.500\r\n002,2147.483647\r\n003,0.502';
+const data=file(csv);
+
+async function streamTests(){
+  const scan=await I.read(data);
+  assert.deepEqual(scan.rows,R.parseCsv(csv));
+  for(const u of Object.keys(I.CODES)){
+    const values=['0','1',...I.CODES[u]].join('\n');
+    const r=R.setupRecord('device','厚度('+u+')\n'+values);
+    assert.equal(R.analyze(r,{device:true}).stats.n,2);
+    assert.equal(R.analyze(r,{device:false}).stats.n,I.CODES[u].length+2);
+  }
+  assert.equal(R.selectedUnit(R.setupRecord('no-unit','厚度\n500')),'μm');
+  for(const name of ['厚度(µm)','测量值 [um]','距离（μm）','厚度微米'])assert.equal(I.unitFromHeader(name),'μm');
+  const start='id;厚度(μm)\r\n"';
+  const filler='x'.repeat(I.CHUNK-Buffer.byteLength(start)-1);
+  let bytes=[];
+  const q=await I.read(file(start,filler,'""A\r\nB";501\r\n\r\n002;502'),{progress:n=>bytes.push(n)});
+  assert.equal(bytes.length,2);assert.equal(bytes[0],I.CHUNK);
+  assert.equal(q.delimiter,';');assert.equal(q.rows[1].cells[0],filler+'"A\r\nB');
+  assert.equal(q.rows[2].line,5);
+  const utf16=await I.read(file(Buffer.from('\ufeff点号\t厚度\n1\t500','utf16le')));
+  assert.equal(utf16.rows[0].cells[1],'厚度');
+  const gb=await I.read(file(Buffer.from([0xba,0xf1,0xb6,0xc8]),'\n500'));
+  assert.equal(gb.rows[0].cells[0],'厚度');
+  assert.throws(()=>I.preflight([{size:121*1024*1024}]),/120 MiB/);
+  await assert.rejects(I.read({size:I.MAX_FILE+1}),/40 MiB/);
+  await assert.rejects(I.read(data,{maxRows:3}),/记录过多/);
+  await assert.rejects(I.read(data,{maxCells:7}),/单元格预算/);
+  await assert.rejects(I.read(file('a,b\n"ab,c')),/引号/);
+  const ctrl=new AbortController();
+  await assert.rejects(I.read(file('A,B\n','1,2\n'.repeat(70000)),{signal:ctrl.signal,progress:()=>ctrl.abort()}),/取消/);
+  const quality={name:'A',column:'厚度(mm)',unit:'mm',total:100,valid:95};
+  assert.deepEqual(I.warnings(quality),[]);
+  assert.match(I.summary(I.warnings({...quality,valid:94})),/低于 95%/);
+  assert.match(I.summary(I.warnings({...quality,column:'厚度'})),/缺单位/);
+  assert.match(I.summary(I.warnings({...quality,unit:'μm'})),/单位不符/);
+}
+
+// Run actual module callbacks with local File/Blob input and minimal control doubles.
+function page(module){
+  const nodes=new Map();
+  function el(id){
+    if(!nodes.has(id))nodes.set(id,{
+      value:'',checked:false,innerHTML:'',textContent:'',selectedIndex:0,options:[],
+      validity:{},style:{},clientWidth:0,clientHeight:0,getContext:()=>({}),close(){},
+      addEventListener(){},replaceChildren(){},querySelectorAll:()=>[],querySelector(k){return el(id+' '+k)}
+    });
+    return nodes.get(id);
+  }
+  const c=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},
+    ResizeObserver:class{observe(){}},confirm:()=>true,addEventListener(){},console,
+    setTimeout,clearTimeout,AbortController,TextDecoder,Blob,MeasurementImport:{bind:x=>c.load=x.onFiles}});
+  c.window=c;
+  const run=src=>vm.runInContext(src,c);
+  const load=f=>run(fs.readFileSync(f,'utf8'));
+  load('measurement-input.js');load('project-file.js');
+  run('MeasurementProject.bind=x=>globalThis.project=x');
+  if(module==='repeatability'){
+    el('device').checked=true;
+    for(const [k,v] of Object.entries({madK:'8',importMode:'append',pointMode:'id',pointSort:'range'}))el(k).value=v;
+    for(const f of ['repeatability-core','same-point-core','repeatability'])load('modules/repeatability/'+f+'.js');
+  }else{
+    load('thickness-conclusion.js');
+    run(fs.readFileSync('app.js','utf8').split('examples();new ResizeObserver')[0]);
+  }
+  return {el,c,run};
+}
+async function integration(){
+  const r=page('repeatability'), t=page('thickness');
+  await r.c.load([data]);
+  assert.match(r.el('summary').querySelector('tbody').innerHTML,/501.000/);
+  assert.match(r.el('measurementWarning').textContent,/无效 1/);
+  const old=r.c.project.snapshot();
+  const pending=r.c.load([file('厚度\n','500\n'.repeat(70000))]);
+  r.el('readMeter button').onclick();await pending;
+  assert.match(r.el('importStatus').textContent,/已取消/);
+  assert.equal(r.c.project.snapshot().files.length,1);
+  await r.c.load([{size:I.MAX_FILE+1,name:'large.csv'}]);
+  assert.match(r.el('importStatus').textContent,/原数据/);
+  await r.c.load([file('测点编号,厚度\n1,500\n2,502')]);
+  const current=r.c.project.snapshot();
+  assert.equal(current.defaultUnit,'μm');
+  r.c.project.restore(r.c.project.validate(current));
+  assert.match(r.el('measurementWarning').textContent,/缺单位/);
+  assert.equal(r.c.project.snapshot().files[1].unit,'auto');
+  delete current.defaultUnit;
+  r.c.project.restore(r.c.project.validate(current));
+  assert.equal(r.c.project.snapshot().files[1].unit,'mm');
+  assert.equal(r.c.project.snapshot().files[0].unit,old.files[0].unit);
+  for(const [k,v] of Object.entries({sample:'S',sn:'S',channel:'CH1',batch:'全部批次',method:'对射测厚',
+      head0:'1',unit0:'mm',ch0:'CH1',b0:'A',formula0:'直接读取',code0:I.CODES.mm.join(',')}))t.el(k).value=v;
+  t.el('v0').selectedIndex=1;
+  await t.c.read([data]);
+  assert.match(t.el('map0').innerHTML,/2147.483647/);
+  t.c.loadFiles();
+  assert.equal(t.run('groups[0].t.n'),2);
+  assert.equal(t.run('groups[0].t.m'),501);
+  assert.match(t.el('result').textContent,/数据质量提醒/);
+  const pendingT=t.c.read([file('a,b\n','1,2\n'.repeat(70000))]);
+  t.el('readMeter button').onclick();await pendingT;
+  assert.match(t.el('mapping').textContent,/已取消/);
+  assert.equal(t.run('groups[0].t.m'),501);
+}
+(async()=>{await streamTests();await integration();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
