@@ -6,7 +6,7 @@ let raw=[],groups=[],all=[],mode=0,gridIndex=0,angle=.6,pg=0,demo=true,config={r
 function msg(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3000)}
 function options(a){return a.map(v=>'<option>'+esc(v)+'</option>').join('')}
 function fill(id,a){let e=$(id),v=e.value;e.innerHTML=options([...new Set(a)]);if(a.includes(v))e.value=v}
-function examples(){demo=true;raw=[];config.width=40;let seed=52,rand=()=>((seed=seed*16807%2147483647)/2147483647-.5)
+function examples(){globalThis.StudioTools?.restoreMeta({});demo=true;raw=[];config.width=40;let seed=52,rand=()=>((seed=seed*16807%2147483647)/2147483647-.5)
 for(let j=0;j<3;j++){let a=[];for(let i=0;i<600;i++){let v=500+.21*Math.sin(i/34)+.105*Math.cos(i/13)+.055*Math.sin(i/4)+.08*Math.sin(i/10+j*2)+(.26-j*.26)+rand()*.16+rand()*.08;if(i===[137,342,497][j])v=500+[1.48,-1.39,1.31][j];a.push({v,i:i+1})}raw.push({s:'玻璃样品 01',c:'通道 1',b:'第 '+(j+1)+' 次测量',method:'对射测厚',a})}refresh()}
 function refresh(){fill('sample',raw.map(g=>g.s));filters()}
 function filters(){$('conclusionFixed').checked=false;let a=raw.filter(g=>g.s===$('sample').value);fill('channel',a.map(g=>g.c));fill('batch',['全部批次',...a.filter(g=>g.c===$('channel').value).map(g=>g.b)]);interval=null;gridIndex=0;calc()}
@@ -20,8 +20,8 @@ for(let p of g.a){p.invalid=!Number.isFinite(p.v);p.bad=p.invalid||p.v<l||p.v>h;
 g.t=stat(g.a.filter(p=>p.use).map(p=>p.v));g.bad=g.a.filter(p=>p.bad).length;g.invalid=g.a.filter(p=>p.invalid).length;g.filtered=g.a.filter(p=>p.bad&&!p.invalid&&!p.use).length;return g}
 const f=v=>Number.isFinite(v)?v.toFixed(3):'—',total=a=>a.toLocaleString('zh-CN')
 function table(rows){return '<table>'+rows.map((r,i)=>'<tr>'+r.map(c=>i?'<td>'+c+'</td>':'<th>'+c+'</th>').join('')+'</tr>').join('')+'</table>'}
-let headers=['测量批次','有效点数','平均值','标准差','最小值','最大值','重复性','异常点'],rows,pointHead=['测量批次','采样点','厚度（μm）','横坐标','纵坐标','状态','原始数据行（非空行）','甲原值','乙原值']
-function point(g,p){return [g.b,p.i,p.invalid?'无效':p.v,p.x??'',p.y??'',(p.invalid?'无效':p.bad?p.use?'异常保留':'异常剔除':p.over?'':'正常')+(p.over?(p.bad?' · ':'')+'超限':''),p.row??'',p.original??'',p.original2??'']}
+let headers=['测量批次','有效点数','平均值','标准差','最小值','最大值','重复性','异常点'],rows,pointHead=['测量批次','采样点','厚度（μm）','横坐标','纵坐标','状态','源文件起始行','甲原值','乙原值','来源文件','行号类型','无效原因']
+function point(g,p){return [g.b,p.i,p.invalid?'无效':p.v,p.x??'',p.y??'',(p.invalid?'无效':p.bad?p.use?'异常保留':'异常剔除':p.over?'':'正常')+(p.over?(p.bad?' · ':'')+'超限':''),p.row??'',p.original??'',p.original2??'',g.file||'示例',g.mapping?.physical?'物理行':g.mapping?'旧工程非空行':'—',p.reason||'']}
 let interval=null,maxPoints=0,brush=null
 const limited=()=>config.low!==''||config.high!==''
 const outside=v=>(config.low!==''&&v<+config.low)||(config.high!==''&&v>+config.high)
@@ -59,7 +59,7 @@ $('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置�
 $('inspect').className=o?'warn':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-renderTestConclusion();pg=0;details();tab(mode)}
+renderTestConclusion();pg=0;details();tab(mode);globalThis.StudioTools?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
 // and the user-selected pooled/batch-mean repetition metrics.
@@ -73,11 +73,12 @@ function renderTestConclusion(){
   const notices=groups.flatMap(g=>{
     const m=g.mapping;
     if(!m)return [];
-    const codes=parseCodes(m.codes);
-    return Input.warnings({name:g.b,column:m.column,second:m.second,unit:m.unit,
+    const codes=parseCodes(m.codes),otherCodes=parseCodes(m.codesB??m.codes);
+    return Input.warnings({name:g.b,column:m.column,second:m.second,unit:m.unit,unit2:m.unitB||m.unit,
       total:g.a.length,valid:g.t.n,invalid:g.invalid,excluded:g.filtered,
-      custom:Input.CODES[m.unit].some(code=>!codes.includes(code))});
+      custom:Input.CODES[m.unit].some(code=>!codes.includes(code))||!!m.second&&Input.CODES[m.unitB||m.unit].some(code=>!otherCodes.includes(code))});
   });
+  if(groups.some(g=>g.mapping&&!g.mapping.physical))notices.unshift('旧工程仅保留记录顺序，不能还原已忽略的空行，请核对原文件')
   const retained=all.filter(p=>p.bad&&p.use).length;
   if(retained)notices.unshift('已保留 '+retained+' 个统计异常点，请复核原始值');
   const warning=Input.summary(notices);
@@ -136,19 +137,42 @@ for(const [name,v] of [['下限',config.low],['上限',config.high]]){
   ctx.fillText(name+' '+v,R,Math.max(15,Y(+v)-5))
 }
 ctx.setLineDash([])
-groups.forEach((g,j)=>{ctx.lineWidth=1.8;ctx.strokeStyle=col(j);ctx.beginPath();let last=false;g.a.forEach((p,i)=>{if(p.use){if(last)ctx.lineTo(X(i),Y(p.v));else ctx.moveTo(X(i),Y(p.v));if(g.a.length<60||(!last&&!g.a[i+1]?.use)){ctx.fillStyle=col(j);ctx.fillRect(X(i)-2,Y(p.v)-2,4,4)}}last=p.use});ctx.stroke()
+groups.forEach((g,j)=>{ctx.lineWidth=1.8;ctx.strokeStyle=col(j);ctx.beginPath();let last=false
+for(let i=0;i<g.a.length;){
+ if(!g.a[i].use){last=false;i++;continue}
+ const start=i,px=Math.floor(X(i));let min=i,max=i
+ while(++i<g.a.length&&g.a[i].use&&Math.floor(X(i))===px){
+  if(g.a[i].v<g.a[min].v)min=i
+  if(g.a[i].v>g.a[max].v)max=i
+ }
+ const value=Y(g.a[start].v)
+ if(last)ctx.lineTo(X(start),value);else ctx.moveTo(X(start),value)
+ if(g.a.length<60||(!last&&!g.a[i]?.use&&i===start+1)){ctx.fillStyle=col(j);ctx.fillRect(X(start)-2,value-2,4,4)}
+ if(i>start+1)for(const k of [Math.min(min,max),Math.max(min,max),i-1])ctx.lineTo(X(k),Y(g.a[k].v))
+ last=true
+}
+ctx.stroke()
 g.a.forEach((p,i)=>{if(!p.bad||p.invalid||(!showExcluded&&!p.use))return;ctx.fillStyle='#ff812b';ctx.beginPath();ctx.arc(X(i),Y(p.v),5,0,7);ctx.fill();ctx.strokeStyle='white';ctx.stroke()})})
 hover=(x,y)=>{let i=Math.round((x-L)/(R-L)*(n-1));if(i<0||i>=n)return '';return '采样点 '+(i+origin)+groups.map(g=>{let p=g.a[i];return p?'\n'+g.b+'　'+(p.invalid?'无效（原值 '+(p.original??'—')+'）':f(p.v)+(p.bad?(p.use?' μm（异常保留）':' μm（已剔除）') :' μm')+(p.over?'（超限）':'')):''}).join('')};return}
 if(!g){ctx.fillText('没有当前批次',10,60);return}let xy=g.full.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),axis=k=>[...new Set(g.full.map(p=>p[k]))].sort((a,b)=>a-b),xs=xy?axis('x'):[],ys=xy?axis('y'):[],nx=xy?xs.length:Math.min(config.width,g.full.length),ny=xy?ys.length:Math.ceil(g.full.length/nx)
 $('hint').textContent=(xy?'按坐标排序，等距显示':'按采样顺序重排，仅示意')+' · '+nx+' 列 × '+ny+' 行'+(mode===2?' · 拖动旋转':'')
 let t=g.t;$('scale').innerHTML='';if(!t.n||nx*ny>5000000){ctx.fillText(!t.n?'没有有效数据':'坐标过于稀疏，请取消坐标映射',10,60);return}
 let xm=new Map(xs.map((v,i)=>[v,i])),ym=new Map(ys.map((v,i)=>[v,i])),data=new Map()
-g.a.forEach(p=>{let i=p.i-1,j=Math.floor(i/nx);data.set(xy?ym.get(p.y)*nx+xm.get(p.x):config.snake&&j%2?j*nx+nx-1-i%nx:i,p)})
+let duplicates=0
+for(const p of g.a){
+ const i=p.i-1,j=Math.floor(i/nx)
+ const key=xy?ym.get(p.y)*nx+xm.get(p.x):config.snake&&j%2?j*nx+nx-1-i%nx:i
+ const prev=data.get(key)
+ if(prev)duplicates++
+ if(!prev||!prev.use)data.set(key,p)
+ else if(p.use){const count=(prev.count||1)+1;data.set(key,{...prev,count,v:prev.v+(p.v-prev.v)/count})}
+}
+if(duplicates)$('hint').textContent+=' · 重复坐标 '+duplicates+' 点，图示取有效均值'
 let z=p=>t.r?(p.v-t.min)/t.r:.5,color=p=>'hsl('+(240-240*z(p))+' 80% 51%)'
 $('scale').innerHTML=f(t.min)+' <i style="width:130px;height:10px;background:linear-gradient(90deg,blue,cyan,lime,yellow,red)"></i>'+f(t.max)+' μm'
 if(mode===1){let w=(W-65)/nx,h=(H-34)/ny;ctx.fillText(xy?'纵坐标':'行',0,14);ctx.textAlign='right';for(let j=0;j<ny;j+=Math.ceil(ny/8))ctx.fillText(xy?ys[j]:j+1,53,18+h*(j+.5),50);ctx.textAlign='center';for(let i=0;i<nx;i+=Math.ceil(nx/(W/80)))ctx.fillText(xy?xs[i]:i+1,60+w*(i+.5),H-3,55)
 for(let [i,p] of data)if(p.use){ctx.fillStyle=color(p);ctx.fillRect(60+i%nx*w,14+Math.floor(i/nx)*h,w+.35,h+.35)}
-hover=(x,y)=>{let i=Math.floor((x-60)/w),j=Math.floor((y-14)/h),p=data.get(j*nx+i);return i>=0&&i<nx&&p?'采样点 '+p.i+'　'+(p.use?f(p.v)+' μm':'已剔除')+'\n'+(xy?'横坐标 '+p.x+'　纵坐标 '+p.y:'列 '+(i+1)+'　行 '+(j+1)):''}
+hover=(x,y)=>{let i=Math.floor((x-60)/w),j=Math.floor((y-14)/h),p=data.get(j*nx+i);return i>=0&&i<nx&&p?(p.count?p.count+' 点均值':'采样点 '+p.i)+'　'+(p.use?f(p.v)+' μm':'已剔除')+'\n'+(xy?'横坐标 '+p.x+'　纵坐标 '+p.y:'列 '+(i+1)+'　行 '+(j+1)):''}
 }else{if(nx<2||ny<2){ctx.fillText('三维表面至少需要两行两列，请调整每行点数或坐标。',5,50);return}
 let ca=Math.cos(angle),sa=Math.sin(angle),s=Math.min(W*.32,H*.99),project=(i,j,p)=>{let a=i/(nx-1)-.5,b=j/(ny-1)-.5,r=a*sa+b*ca;return [W/2+s*(a*ca-b*sa),H*.69+r*H*.4-z(p)*H*.37,r]},faces=[],dx=Math.ceil(nx/180),dy=Math.ceil(ny/180)
 for(let j=0;j<ny-1;j+=dy)for(let i=0;i<nx-1;i+=dx){let u=Math.min(nx-1,i+dx),v=Math.min(ny-1,j+dy),pts=[[i,j],[u,j],[u,v],[i,v]],ps=pts.map(([x,y])=>data.get(y*nx+x));if(ps.every(p=>p?.use))faces.push([pts.map(([x,y],k)=>project(x,y,ps[k])),color({v:ps.reduce((a,p)=>a+p.v,0)/4})])}
@@ -183,14 +207,14 @@ function fullscreen(){if(document.fullscreenElement)document.exitFullscreen();el
 function modal(title,body,btn,action){let m=$('modal');m.innerHTML='<h2>'+title+'</h2>'+body+'<div class=end style="display:flex;gap:10px"><button onclick="this.closest(\'dialog\').close()">关闭</button>'+(btn?'<button class=primary id=ok>'+btn+'</button>':'')+'</div>';if(btn)$('ok').onclick=action;if(!m.open)m.showModal()}
 function field(id,n,a,v){return '<label>'+n+(a?'<select id="'+id+'">'+options(a).replace('<option>'+esc(v)+'</option>','<option selected>'+esc(v)+'</option>')+'</select>':'<input id="'+id+'" value="'+esc(v)+'">')+'</label>'}
 function settings(){let c=config;modal('分析参数','<div class=fields>'+field('rule','异常识别方法',['标准差法','四分位距法'],c.rule)+field('k','阈值倍数',null,c.k)+field('rep','重复性',['3σ','6σ','极差'],c.rep)+field('dyn','动态重复性',['均值极差','3σ（批次均值）','6σ（批次均值）'],c.dyn)+field('low','厚度下限（μm，可留空）',null,c.low)+field('high','厚度上限（μm，可留空）',null,c.high)+field('width','无坐标时每行点数',null,c.width)+'</div><label class=inline><input type=checkbox id=snake '+(c.snake?'checked':'')+'>蛇形扫描（偶数行反向）</label><p>异常点按批次独立识别。超限点只统计已纳入的测点，等于限值视为限内。限值不参与离群剔除。请先确认离群点并非真实厚度变化。</p>','应用并计算',()=>{let b={};for(let k in c)b[k]=k==='snake'?$('snake').checked:$(k).value.trim();b.k=+b.k;b.width=+b.width;if(!Number.isInteger(b.width)||b.width<1||!Number.isFinite(b.k)||b.k<=0||!Number.isFinite(+b.low)||!Number.isFinite(+b.high)||b.low&&b.high&&+b.low>+b.high)return msg('请检查阈值、点数和厚度上下限');config=b;$('modal').close();calc()})}
-function help(){modal('使用说明','<p>导入一个或多个 CSV，核对表头、厚度列和单位。相同样品与通道的文件可按批次对比。已换算的厚度可直接选取，原始距离需按设备标定关系换算。</p><p>在曲线上横向拖选，或填写起止序号后点击“分析区间”。各批次按原始序号截取（含两端），区间内重新识别异常并计算指标，三种报告同步更新。切换样品、通道或批次后恢复全部。空间图保留原网格，选区外留空。</p><p>标准差使用样本公式（分母为点数减一）。顶部合并测点波动包含样品形貌变化，不等同于测量系统重复性，单次结果见对比表。动态重复性基于各批次均值，每批等权，需要相同测量区域与条件。破折号表示数据不足。</p><p>按原始批次均值 ± 阈值倍数 × 标准差，或上下四分位数向外扩展阈值倍数 × 四分位距识别异常。空值、非数值和设备错误码始终排除。橙点保留原位置供复查；勾选“显示已剔除离群点”可在趋势图查看。无效原值见明细。</p><p>二维和三维图显示单批次，空白代表缺失或剔除。同一坐标取最后一个值。无坐标时请设置扫描行宽。数据仅在本页处理，刷新后清空，请及时导出。</p>')}
+function help(){modal('使用说明','<p>导入一个或多个 CSV，核对表头、厚度列和单位。相同样品与通道的文件可按批次对比。已换算的厚度可直接选取，原始距离需按设备标定关系换算。</p><p>在曲线上横向拖选，或填写起止序号后点击“分析区间”。各批次按原始序号截取（含两端），区间内重新识别异常并计算指标，三种报告同步更新。切换样品、通道或批次后恢复全部。空间图保留原网格，选区外留空。</p><p>标准差使用样本公式（分母为点数减一）。顶部合并测点波动包含样品形貌变化，不等同于测量系统重复性，单次结果见对比表。动态重复性基于各批次均值，每批等权，需要相同测量区域与条件。破折号表示数据不足。</p><p>按原始批次均值 ± 阈值倍数 × 标准差，或上下四分位数向外扩展阈值倍数 × 四分位距识别异常。空值、非数值和设备错误码始终排除。橙点保留原位置供复查；勾选“显示已剔除离群点”可在趋势图查看。无效原值见明细。</p><p>二维和三维图显示单批次，空白代表缺失或剔除。同一坐标以纳入统计的有效读数均值绘图。无坐标时请设置扫描行宽。启用本机草稿会在浏览器留存测厚数据，请及时导出、妥善保管。</p>')}
 function manage(){modal('数据管理',raw.map((g,i)=>'<div class=row style="margin:12px 0"><div class=grow style="overflow-wrap:anywhere">'+esc(g.b)+'<br><small>'+esc([g.s,g.c,g.method,g.file,g.a.length+' 点'].filter(Boolean).join(' · '))+'</small></div><button onclick="del('+i+')" '+(raw.length===1?'disabled':'')+'>移除</button></div>').join(''),'恢复示例数据',()=>{if(demo||confirm('清空当前数据并恢复示例？')){examples();$('modal').close()}})}
 function del(i){raw.splice(i,1);refresh();manage()}
 
 const Input=MeasurementInput;
 const deviceCodes=Object.fromEntries(Object.entries(Input.CODES).map(([unit,codes])=>[unit,codes.join(',')]));
 function parseCodes(value){let parts=value.split(/[,，]/).map(v=>v.trim()).filter(Boolean);if(parts.some(x=>!Number.isFinite(Number(x))))throw Error('设备错误码必须是数字，以逗号分隔');return parts.map(Number)}
-function measurementNumber(value,codes){let t=String(value??'').trim();if(t===''||!Number.isFinite(Number(t)))return NaN;let n=Number(t);return codes.includes(n)?NaN:n}
+function measurementNumber(value,codes){let t=String(value??'').trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(t)||!Number.isFinite(Number(t)))return NaN;let n=Number(t);return codes.includes(n)?NaN:n}
 function getMappingHeaders(f){return f.h<0?f.a[0].map((v,j)=>'列 '+(j+1)):f.a[f.h]}
 function normalizeHeader(v){return String(v).trim().normalize('NFKC').toLowerCase().replace(/\s+/g,'')}
 function syncMapping(i){
@@ -205,9 +229,10 @@ function syncMapping(i){
     }
     if(conflict){skips.push(target.name);continue}
     for(let key of keys)$(key+j).selectedIndex=updates[key];
-    for(let key of ['unit','formula','base','code','ch']){
+    for(let key of ['unit','unitB','formula','base','code','codeB','ch']){
+      if(!$(key+j)||!$(key+i))continue
       $(key+j).value=$(key+i).value
-      if(key==='unit')$(key+j).onchange?.()
+      if(key==='unit'||key==='unitB')$(key+j).onchange?.()
     }
     applied++
   }
@@ -231,17 +256,17 @@ async function read(list){
     let offset=0, cells=Input.MAX_CELLS, rows=1005000-(demo?0:raw.reduce((n,g)=>n+g.a.length,0));
     for(const [i,file] of selection.entries()){
       let parsed;
-      try{parsed=await Input.read(file,{plain:true,maxCells:cells,maxRows:rows,signal,progress:progress(i,offset)})}
+      try{parsed=await Input.read(file,{plain:true,keepEmpty:true,maxCells:cells,maxRows:rows,signal,progress:progress(i,offset)})}
       catch(e){throw Error(file.name+' · '+e.message)}
       if(signal.aborted)return;
       const a=parsed.rows;
       cells-=parsed.cells;rows-=a.length;offset+=file.size;
       let h=a.slice(0,80).findIndex(r=>r.some(v=>thick.test(v))&&r.length>1);
       if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d|测量值/i.test(v)));
-      staged.push({name:file.name,a,h:Math.max(0,h)});
+      staged.push({name:file.name,a,lines:parsed.lines,h:Math.max(0,h)});
     }
     files=staged;
-box.innerHTML='<div class=fields>'+field('sn','默认样品名称',null,demo?'玻璃样品 01':$('sample').value)+field('method','测量方式',['对射测厚','白光干涉测厚','光谱共焦','其他测厚'],'对射测厚')+'</div>'+files.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(f.name)+'</summary>'+field('head'+i,'表头行号（忽略空行，0 表示无表头）',null,f.h+1)+'<div id="map'+i+'"></div></details>').join('')+'<p id=syncStatus role=status></p><p id=err style="color:#bd4522"></p><button class=primary id=load>确认导入并计算</button>'
+box.innerHTML='<div class=fields>'+field('sn','默认样品名称',null,demo?'玻璃样品 01':$('sample').value)+field('method','测量方式',['对射测厚','白光干涉测厚','光谱共焦','其他测厚'],'对射测厚')+'</div>'+files.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(f.name)+'</summary>'+field('head'+i,'表头记录序号（保留内部空行，0 表示无表头）',null,f.h+1)+'<div id="map'+i+'"></div></details>').join('')+'<p id=syncStatus role=status></p><p id=err style="color:#bd4522"></p><button class=primary id=load>确认导入并计算</button>'
 files.forEach((f,i)=>{mapFile(i);$('head'+i).onchange=()=>mapFile(i)});$('load').onclick=loadFiles
   }catch(e){
     if(pendingRead===controller){files=[];box.textContent=signal.aborted?'已取消导入，原数据保留。':'解析失败，'+e.message}
@@ -251,22 +276,44 @@ files.forEach((f,i)=>{mapFile(i);$('head'+i).onchange=()=>mapFile(i)});$('load')
 }
 function mapFile(i){let f=files[i],h=+$('head'+i).value-1;f.h=h;let box=$('map'+i);if(!Number.isInteger(h)||h< -1||h>=f.a.length-1){box.textContent='表头行无效';return}
 let a=h<0?f.a[0].map((v,j)=>'列 '+(j+1)):f.a[h],names=a.map((s,j)=>(j+1)+' · '+s),find=r=>names[a.findIndex(v=>r.test(v))],p=find(thick)||find(/测量值|距离|dist|CH\d/i)||names.at(-1),opt=(k,n,r)=>field(k+i,n,['不指定',...names],find(r)||'不指定')
-box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'输入单位',['μm','mm','nm'],Input.unitFromHeader(p)||Input.DEFAULT_UNIT)+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('base'+i,'基准（同输入单位）',null,0)+field('code'+i,'设备错误码（原始输入单位，逗号分隔）',null,deviceCodes[Input.unitFromHeader(p)||Input.DEFAULT_UNIT])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
+box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'甲输入单位',['μm','mm','nm'],Input.unitFromHeader(p)||Input.DEFAULT_UNIT)+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('unitB'+i,'乙输入单位',['μm','mm','nm'],Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT)+field('codeB'+i,'乙设备错误码',null,deviceCodes[Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT])+field('base'+i,'基准（按甲单位）',null,0)+field('code'+i,'甲设备错误码（逗号分隔）',null,deviceCodes[Input.unitFromHeader(p)||Input.DEFAULT_UNIT])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>甲、乙分别转换至 μm，基准按甲单位。请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
+let previousB=$('unitB'+i).value
+$('unitB'+i).onchange=()=>{
+ const next=$('unitB'+i).value
+ if($('codeB'+i).value.trim()===deviceCodes[previousB])$('codeB'+i).value=deviceCodes[next]
+ previousB=next
+}
+$('v2'+i).onchange=()=>{
+ $('unitB'+i).value=Input.unitFromHeader(a[$('v2'+i).selectedIndex-1])||Input.DEFAULT_UNIT
+ $('unitB'+i).onchange()
+}
 $('v'+i).onchange=()=>{
  const name=a[$('v'+i).selectedIndex]
  const unit=Input.unitFromHeader(name)||Input.DEFAULT_UNIT
  $('unit'+i).value=unit;$('unit'+i).onchange()
 }}
+function readPair(first,second,op,base,unit,unitB,codes,codesB){
+  const a=measurementNumber(first,codes),b=op?measurementNumber(second,codesB):0
+  const reason=(label,v,list)=>label+(String(v??'').trim()===''?'缺失':list.includes(Number(v))?'设备码':'非数值')
+  if(!Number.isFinite(a))return {v:NaN,reason:reason('甲',first,codes)}
+  if(!Number.isFinite(b))return {v:NaN,reason:reason('乙',second,codesB)}
+  const factor=Input.UNIT[unit],other=Input.UNIT[unitB]
+  const v=unit===unitB?[a,base-a-b,Math.abs(a-b),a+b+base][op]*factor:
+    [a*factor,(base-a)*factor-b*other,Math.abs(a*factor-b*other),(a+base)*factor+b*other][op]
+  return Number.isFinite(v)?{v}:{v:NaN,reason:'换算超出范围'}
+}
 function loadFiles(){let out=[],count=demo?0:raw.reduce((n,g)=>n+g.a.length,0);try{files.forEach((f,i)=>{let val=k=>$(k+i).value.trim(),idx=k=>$(k+i).selectedIndex,h=+val('head')-1;if(h!==f.h||!Number.isInteger(h)||h< -1||h>=f.a.length-1)throw Error('请核对表头行')
 count+=f.a.length-h-1
 if(count>Input.MAX_ROWS)throw Error('累计超过 1,000,000 条，原数据保留，请分批处理。')
 let v=idx('v'),w=idx('v2')-1,op=idx('formula'),base=+val('base'),fac=Input.UNIT[val('unit')],codes=parseCodes(val('code')),map=new Map(),[si,ci,ri,xi,yi]=['s','c','run','x','y'].map(k=>idx(k)-1)
 if(op&&(w<0||v===w||!Number.isFinite(base)))throw Error('换算时请指定不同的距离列和有效基准')
 if((xi<0)!==(yi<0))throw Error('请同时指定横纵坐标')
-let number=x=>measurementNumber(x,codes)
-for(let j=h+1;j<f.a.length;j++){let r=f.a[j],s=r[si]||$('sn').value.trim()||'样品 01',c=r[ci]||val('ch')||'通道 1',b=r[ri]||val('b')||f.name,key=JSON.stringify([s,c,b]),a=number(r[v]),d=number(r[w]),value=[a,base-a-d,Math.abs(a-d),a+d+base][op]*fac
+const unit=val('unit'),unitB=op?val('unitB'):unit,codesB=op?parseCodes(val('codeB')):codes
+if(!fac||!Input.UNIT[unitB])throw Error('请核对两列输入单位')
+if([si,ci,ri].some(n=>n>=0)&&f.a.slice(h+1).some(row=>!row.some(Boolean)))throw Error(f.name+' 含无法确定分组的空记录，请补齐样品、通道或批次标识并保留空读数。')
+for(let j=h+1;j<f.a.length;j++){let r=f.a[j],s=r[si]||$('sn').value.trim()||'样品 01',c=r[ci]||val('ch')||'通道 1',b=r[ri]||val('b')||f.name,key=JSON.stringify([s,c,b]),reading=readPair(r[v],r[w],op,base,unit,unitB,codes,codesB)
 if(!map.has(key)&&map.size+out.length+(demo?0:raw.length)>=5000)throw Error('批次超过 5000，请核对样品、通道与批次列')
-if(!map.has(key))map.set(key,{s,c,b,method:$('method').value,file:f.name,mapping:{column:getMappingHeaders(f)[v],second:op?getMappingHeaders(f)[w]:'',unit:val('unit'),formula:$('formula'+i).value,base,codes:val('code')},a:[]});let arr=map.get(key).a;arr.push({i:arr.length+1,v:value,x:r[xi]?+r[xi]:undefined,y:r[yi]?+r[yi]:undefined,original:r[v],original2:op?r[w]:undefined,row:j+1})}
+if(!map.has(key))map.set(key,{s,c,b,method:$('method').value,file:f.name,mapping:{unitB,codesB:codesB.join(","),physical:true,column:getMappingHeaders(f)[v],second:op?getMappingHeaders(f)[w]:'',unit:val('unit'),formula:$('formula'+i).value,base,codes:val('code')},a:[]});let arr=map.get(key).a;arr.push({i:arr.length+1,v:reading.v,reason:reading.reason,x:r[xi]?+r[xi]:undefined,y:r[yi]?+r[yi]:undefined,original:r[v],original2:op?r[w]:undefined,row:f.lines?.[j]??j+1})}
 for(let g of map.values()){if(!g.a.some(p=>Number.isFinite(p.v)))throw Error(f.name+' 中 '+g.b+' 无有效厚度，请核对列与单位');let b=g.b,k=1;while([...(demo?[]:raw),...out].some(q=>q.s===g.s&&q.c===g.c&&q.b===g.b)||g.b==='全部批次')g.b=b+' ('+(++k)+')';out.push(g)}})
 raw=demo?out:raw.concat(out);demo=false;files=[];$('modal').close();$('sample').innerHTML=options([out[0].s]);$('channel').innerHTML=options([out[0].c]);$('batch').selectedIndex=0;refresh();msg('成功导入 '+out.length+' 组测量数据')
 }catch(e){$('err').textContent=e.message}}
@@ -274,9 +321,9 @@ raw=demo?out:raw.concat(out);demo=false;files=[];$('modal').close();$('sample').
 const TP=typeof MeasurementProject==='undefined'?null:MeasurementProject;
 function thicknessProjectSnapshot(){
   return {
-    demo,groups:raw.map(g=>({
+    template:globalThis.StudioTools?.meta()||{},demo,groups:raw.map(g=>({
       s:g.s,c:g.c,b:g.b,method:g.method,file:g.file??'',
-      mapping:g.mapping?{column:g.mapping.column??'',second:g.mapping.second??'',unit:g.mapping.unit,formula:g.mapping.formula,base:Number.isFinite(g.mapping.base)?g.mapping.base:0,codes:g.mapping.codes}:null,
+      mapping:g.mapping?{unitB:g.mapping.unitB||g.mapping.unit,codesB:g.mapping.codesB??g.mapping.codes,physical:!!g.mapping.physical,column:g.mapping.column??'',second:g.mapping.second??'',unit:g.mapping.unit,formula:g.mapping.formula,base:Number.isFinite(g.mapping.base)?g.mapping.base:0,codes:g.mapping.codes}:null,
       points:g.a.map(p=>({i:p.i,row:p.row??null,x:Number.isFinite(p.x)?p.x:null,y:Number.isFinite(p.y)?p.y:null,
         original:p.original??'',original2:p.original2??'',...(demo?{demoValue:Number.isFinite(p.v)?p.v:null}:{})}))
     })),
@@ -304,7 +351,7 @@ function validateThicknessProject(p){
     const g={s:val(group.s),c:val(group.c),b:val(group.b),method:val(group.method),file:val(group.file),a:[]};
     assert(g.s!==''&&g.c!==''&&g.b!==''&&g.b!=='全部批次','样品、通道或批次名称无效');
     const key=JSON.stringify([g.s,g.c,g.b]);assert(!keys.has(key),'项目包含重复的样品、通道和批次');keys.add(key);
-    let op=0,fac=1,codes=[];
+    let op=0,fac=1,codes=[],codesB=[];
     if(!isDemo){
       const m=object(group.mapping,'原始列映射');
       const unit=enumeration(m.unit,['μm','mm','nm'],'输入单位');
@@ -312,7 +359,11 @@ function validateThicknessProject(p){
       op=['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'].indexOf(formula);
       const base=number(m.base,'基准'),rawCodes=string(m.codes,10000,'设备错误码');
       codes=parseCodes(rawCodes);fac=Input.UNIT[unit];
-      g.mapping={column:val(m.column),second:val(m.second),unit,formula,base,codes:rawCodes};
+      const indicatedB=Input.unitFromHeader(m.second)
+      assert(!op||m.unitB!=null||!indicatedB||indicatedB===unit,'旧工程未保存乙列独立单位，表头与甲单位不符，请重新导入原始 CSV 并确认两列单位。')
+      const unitB=enumeration(m.unitB??unit,['μm','mm','nm'],'乙单位'),rawB=string(m.codesB??rawCodes,10000,'乙错误码')
+      codesB=parseCodes(rawB)
+      g.mapping={unitB,codesB:rawB,physical:m.physical===true,column:val(m.column),second:val(m.second),unit,formula,base,codes:rawCodes};
     }else assert(group.mapping===null,'示例数据的映射格式无效');
     assert(Array.isArray(group.points)&&group.points.length>0,'批次缺少测点');
     count+=group.points.length;assert(count<=1000000,'项目总测点超过 1,000,000 条');
@@ -320,15 +371,14 @@ function validateThicknessProject(p){
     for(let j=0;j<group.points.length;j++){
       const q=object(group.points[j],'原始测点'),i=integer(q.i,j+1,j+1,'采样点序号');
       const x=q.x===null?undefined:number(q.x,'横坐标'),y=q.y===null?undefined:number(q.y,'纵坐标');
-      let v,row,original=val(q.original),original2=val(q.original2);
+      let v,row,reason,original=string(q.original,1000001,'甲读数'),original2=string(q.original2,1000001,'乙读数');
       if(isDemo){
         assert(q.row===null,'示例数据原始行无效');v=q.demoValue===null?NaN:number(q.demoValue,'示例数值');
       }else{
         row=integer(q.row,lastRow+1,Number.MAX_SAFE_INTEGER,'原始行号');lastRow=row;
-        const a=measurementNumber(original,codes),d=measurementNumber(original2,codes),base=g.mapping.base;
-        v=[a,base-a-d,Math.abs(a-d),a+d+base][op]*fac;
+        ;({v,reason}=readPair(original,original2,op,g.mapping.base,g.mapping.unit,g.mapping.unitB,codes,codesB))
       }
-      g.a.push({i,row,x,y,original,original2,v:Number.isFinite(v)?v:NaN});
+      g.a.push({i,row,x,y,reason,original,original2,v:Number.isFinite(v)?v:NaN});
     }
     assert(g.a.some(x=>Number.isFinite(x.v)),'批次无有效厚度：'+g.b);return g;
   });
@@ -340,10 +390,17 @@ function validateThicknessProject(p){
   if(view.interval!==null){assert(Array.isArray(view.interval)&&view.interval.length===2,'分析区间格式无效');selection=[integer(view.interval[0],1,max,'区间起点'),integer(view.interval[1],1,max,'区间终点')];assert(selection[0]<=selection[1],'分析区间顺序无效')}
   let conclusion=null;
   if(p.conclusion!==undefined){const c=object(p.conclusion,'结论设置'),limit=string(c.limit,100,'结论限值');assert(limit===''||Number.isFinite(Number(limit))&&Number(limit)>=0,'结论限值无效');conclusion={limit,context:string(c.context,10000,'测量条件'),fixed:boolean(c.fixed,'固定测点条件')}}
-  return {demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
+  const template={}
+  if(p.template!==undefined){
+    const m=object(p.template,'报告模板')
+    for(const k of ['customer','device','sensor','operatorName'])template[k]=string(m[k]??'',60,'报告字段')
+    template.layout=enumeration(m.layout??'标准报告',['标准报告','客户交付','内部复核'],'报告模板')
+  }
+  return {template,demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
     view:{sample,channel,batch,interval:selection,mode:integer(view.mode,0,2,'图形类型'),gridIndex:integer(view.gridIndex,0,chosen.length-1,'图形批次'),angle:number(view.angle,'视角'),show:integer(view.show,0,4,'明细筛选')}};
 }
 function restoreThicknessProject(s){
+  globalThis.StudioTools?.restoreMeta(s.template)
   raw=s.raw;demo=s.demo;config=s.config;files=[];
   $('remove').checked=s.remove;$('showExcluded').checked=s.showExcluded;
   if($('conclusionLimit')){$('conclusionLimit').value=s.conclusion?.limit||'';$('conclusionContext').value=s.conclusion?.context||'';$('conclusionFixed').checked=false}

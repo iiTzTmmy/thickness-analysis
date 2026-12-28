@@ -161,6 +161,12 @@ $('pointCalc').onclick=()=>{
   if(mode==='id'&&files.some(f=>f.point<0||f.point===f.col||f.point>=C.columns(f).length)){
     text('pointStatus','按编号匹配需要所有批次映射独立的测点编号列。请核对导入区域中的列映射；不要用测量值列作为编号。');return;
   }
+  if(mode==='sequence'){
+    const first=results[0].points
+    const shifted=results.some(r=>r.points.length!==first.length||r.points.some((p,i)=>
+      (p.id&&first[i]?.id&&p.id!==first[i].id)||(i>0&&p.line!==r.points[i-1].line+1)))
+    if(shifted){text('pointStatus','批次长度、测点编号或源行连续性不一致，请按测点编号匹配。');return}
+  }
   try{pointReport=window.SamePointCore.compare(results,mode);pointPage=0;sortPointRows();renderPointReport()}
   catch(e){pointReport=null;text('pointStatus',e.message||'同测点计算失败。');refreshPointControls()}
 };
@@ -211,7 +217,7 @@ async function loadFiles(list){
       if(token!==version)return;
       try{
         if(next.length+(append?files.length:0)>=5000)throw Error('累计最多 5000 个文件');
-        const parsed=await Input.read(file,{signal,progress:progress(index,offset),
+        const parsed=await Input.read(file,{keepEmpty:true,signal,progress:progress(index,offset),
           maxRows:1005000-usedRows,maxCells:available});
         const r=C.fromRows(file.name,parsed.rows,parsed.delimiter);
         const n=r.rows.length-r.header-1;
@@ -279,13 +285,16 @@ function validateRepeatabilityProject(p){
       assert(Array.isArray(r.cells)&&r.cells.length>0&&r.cells.length<=2000,'列数量超出允许范围（2000）');
       remainingCells-=r.cells.length;assert(remainingCells>=0,'项目超过 800 万单元格');
       const cells=r.cells.map(x=>string(x,1000000,'原始单元格'));
-      assert(cells.some(x=>x!==''),'原始记录不应全部为空');
+      // Empty rows are deliberate acquisition slots.
       const line=integer(r.line,prev+1,Number.MAX_SAFE_INTEGER,'原始文件行号');prev=line;return {cells,line};
     });
     const rec={name:string(f.name,10000,'文件名'),rows,delimiter:enumeration(f.delimiter,[',','\t',';'],'分隔符'),header};
     const n=C.columns(rec).length;rec.col=integer(f.col,-1,n-1,'测量列');rec.point=integer(f.point,-1,n-1,'测点编号列');rec.unit=enumeration(f.unit,['auto','mm','μm','nm'],'输入单位');
     // Unmarked v1 projects used mm when auto detection had no unit.
-    if(p.defaultUnit===undefined && rec.unit==='auto' && rec.col>=0 && !C.unitFromHeader(C.columns(rec)[rec.col]))rec.unit='mm';
+    if(p.defaultUnit===undefined && rec.unit==='auto' && rec.col>=0){
+      const label=String(C.columns(rec)[rec.col]).normalize('NFKC');
+      if(!/(?:μ|u|m|n)m\b|微米|毫米|纳米/i.test(label))rec.unit='mm';
+    }
     return rec;
   });
   assert(Array.isArray(p.failures)&&p.failures.length<=5000,'失败记录格式无效');

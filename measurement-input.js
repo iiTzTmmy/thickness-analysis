@@ -14,9 +14,9 @@
   });
   function unitFromHeader(value) {
     const s = String(value ?? '').normalize('NFKC');
-    if (/(?:μ|u)m\b|微米/i.test(s)) return 'μm';
-    if (/mm\b|毫米/i.test(s)) return 'mm';
-    if (/nm\b|纳米/i.test(s)) return 'nm';
+    if (/(?:μ|u)m(?=$|[^a-zA-Z])|微米/i.test(s)) return 'μm';
+    if (/mm(?=$|[^a-zA-Z])|毫米/i.test(s)) return 'mm';
+    if (/nm(?=$|[^a-zA-Z])|纳米/i.test(s)) return 'nm';
     return '';
   }
 
@@ -28,8 +28,8 @@
   }
 
   // State spans chunks, including split CRLF, quoted newlines and escaped quotes.
-  function parser(sep, maxRows, maxCells, plain, preview=false) {
-    let rows=[], row=[], field='', quoted=false, afterQuote=false, cr=false;
+  function parser(sep, maxRows, maxCells, plain, preview=false,keepEmpty=false) {
+    let lines=[], rows=[], row=[], field='', quoted=false, afterQuote=false, cr=false;
     let line=1, start=1, cells=0;
     function push() {
       if (row.length>=2000) throw Error('单行超过 2000 列，请检查分隔符。');
@@ -37,10 +37,11 @@
     }
     function emit() {
       push();
-      if (row.some(Boolean)) {
+      if (row.some(Boolean)||(keepEmpty&&rows.length)) {
         if (rows.length>=maxRows) throw Error('记录过多，累计最多 1,000,000 条测量记录，请分批导入。');
         cells+=row.length;
         if (cells>maxCells) throw Error('超过单元格预算（800 万格），请减少列或分批导入。');
+        if(plain)lines.push(start);
         rows.push(plain ? row : {cells:row,line:start});
       }
       row=[]; start=++line;
@@ -68,10 +69,10 @@
         if (!quoted && (field||row.length)) emit();
       }
     }
-    return {rows,write,get cells(){return cells}};
+    return {rows,lines,write,get cells(){return cells}};
   }
   function parseCsv(text,sep=',',limit=Infinity) {
-    const p=parser(sep,limit,MAX_CELLS,false,Number.isFinite(limit));
+    const p=parser(sep,limit,MAX_CELLS,false,Number.isFinite(limit),!Number.isFinite(limit));
     p.write(String(text).replace(/^\uFEFF/,''),true);
     return p.rows;
   }
@@ -93,7 +94,7 @@
     return best;
   }
 
-  async function read(file,{maxRows=MAX_ROWS+5000,maxCells=MAX_CELLS,plain=false,
+  async function localRead(file,{keepEmpty=false,maxRows=MAX_ROWS+5000,maxCells=MAX_CELLS,plain=false,
                            signal,progress=()=>{}}={}) {
     if (!file.size) throw Error('文件为空');
     if (file.size>MAX_FILE) throw Error('单文件超过 40 MiB，请拆分文件。');
@@ -113,20 +114,40 @@
         let s;
         try {s=decoder.decode(chunk,{stream:!last})}
         catch {throw Object.assign(Error('文件编码无法识别，请另存为 UTF-8。'),{decode:true})}
-        if (!p) {delimiter=chooseDelimiter(s); p=parser(delimiter,maxRows,maxCells,plain)}
+        if (!p) {delimiter=chooseDelimiter(s); p=parser(delimiter,maxRows,maxCells,plain,false,keepEmpty)}
         p.write(s,last);
         progress(end,p.rows.length,enc);
         if (!last) await new Promise(resolve=>setTimeout(resolve,0));
       }
       check();
       if (p.rows.length<2) throw Error('缺少数据行');
-      return {rows:p.rows,delimiter,cells:p.cells};
+      return {rows:p.rows,lines:p.lines,delimiter,cells:p.cells};
     }
     try {return await attempt(encoding)}
     catch(e) {
       if (encoding==='utf-8' && e.decode) return attempt('gb18030');
       throw e;
     }
+  }
+  const script=typeof document!=='undefined'&&document.currentScript?.src
+  async function read(file,options={}){
+    if(!script||typeof Worker==='undefined'||file.size<2*1024*1024||!script.startsWith('http'))return localRead(file,options)
+    const {signal,progress,...params}=options
+    if(signal?.aborted)throw Error('已取消导入')
+    let worker
+    try{worker=new Worker(new URL('measurement-worker.js?v=14',script))}catch{return localRead(file,options)}
+    return new Promise((resolve,reject)=>{
+      const done=(fn,v)=>{worker.terminate();signal?.removeEventListener('abort',cancel);fn(v)}
+      const cancel=()=>done(reject,Error('已取消导入'))
+      signal?.addEventListener('abort',cancel,{once:true})
+      worker.onmessage=({data})=>{
+        if(data.progress)progress?.(...data.progress)
+        else if(data.error)done(reject,Error(data.error))
+        else done(resolve,data.result)
+      }
+      worker.onerror=()=>done(resolve,localRead(file,options))
+      try{worker.postMessage({file,params})}catch{done(resolve,localRead(file,options))}
+    })
   }
   function meter(el,list,controller) {
     const total=Array.from(list).reduce((n,f)=>n+f.size,0);
@@ -141,11 +162,11 @@
         ' · '+Math.floor(bar.value/bar.max*100)+'% · 本文件已解析 '+n.toLocaleString()+' 行';
     };
   }
-  function warnings({name,column,unit,total,valid,invalid=0,excluded=0,unmapped=false,custom=false,second=''}) {
+  function warnings({name,column,unit,total,valid,invalid=0,excluded=0,unmapped=false,custom=false,second='',unit2=unit}) {
     const issues=[], expected=unitFromHeader(column);
     if(unmapped) return [name+' 未映射，请选择测量列'];
-    if (!expected || (second&&!unitFromHeader(second))) issues.push('表头缺单位，当前按 '+unit+' 换算，请核对设备设置');
-    if ((expected && expected!==unit)||(unitFromHeader(second)&&unitFromHeader(second)!==unit))
+    if (!expected || (second&&!unitFromHeader(second))) issues.push('表头缺单位，当前按 '+unit+(second?' / '+unit2:'')+' 换算，请核对设备设置');
+    if ((expected && expected!==unit)||(unitFromHeader(second)&&unitFromHeader(second)!==unit2))
       issues.push('列单位与输入单位不符，请核对 '+unit+' 换算');
     if(custom)issues.push('未启用全部默认错误码，请核对设备协议');
     if(valid<2)issues.push('有效点不足 2 个，无法计算样本标准差');

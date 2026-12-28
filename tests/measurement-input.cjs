@@ -71,6 +71,46 @@ function page(module){
   }
   return {el,c,run};
 }
+async function reliability(){
+  const S=require('../signal-analysis.js')
+  const P=require('../modules/repeatability/same-point-core.js')
+  for(const [name,u] of [['厚度_mm_1','mm'],['高度_nm_01','nm'],['厚度_μm_2','μm']])assert.equal(I.unitFromHeader(name),u)
+  const records=['点号,厚度(μm)\n1,500\n2,501\n3,502','点号,厚度(μm)\n1,500\n,\n3,502']
+    .map((s,i)=>R.analyze(R.setupRecord('A'+i,s),{device:true}))
+  for(const mode of ['id','sequence']){
+    const r=P.compare(records,mode)
+    assert.deepEqual(r.matched.map(t=>[t.key,t.range]),[['1',0],['3',0]])
+  }
+  const t=page('thickness')
+  for(const [k,v] of Object.entries({sample:'S',sn:'S',channel:'CH1',batch:'全部批次',method:'对射测厚',
+    head0:'1',unit0:'mm',unitB0:'μm',ch0:'CH1',b0:'B',formula0:'甲乙差值的绝对值',code0:I.CODES.mm.join(','),codeB0:I.CODES['μm'].join(',')}))t.el(k).value=v
+  t.el('formula0').selectedIndex=2;t.el('v20').selectedIndex=2
+  await t.c.read([file('距离甲_mm_1,距离乙(μm),说明\n1,500,"备注\n换行"\n\n1,501,a\n1,-2147483.648,b')])
+  t.c.loadFiles()
+  assert.equal(t.run('groups[0].a[0].v'),500)
+  assert.equal(t.run('groups[0].a[2].v'),499)
+  assert.equal(t.run('groups[0].a[2].row'),5)
+  assert.equal(t.run('groups[0].invalid'),2)
+  assert.equal(t.run('groups[0].a[3].reason'),'乙设备码')
+  assert.equal(t.run("readPair('1000','0.5',1,2000,'μm','mm',[],[]).v"),500)
+  assert.equal(t.run("readPair('1','500000',3,1,'mm','nm',[],[]).v"),2500)
+  assert.equal(t.run('validateThicknessProject(thicknessProjectSnapshot()).raw[0].a[2].v'),499)
+  assert.throws(()=>t.run("(()=>{const p=thicknessProjectSnapshot();delete p.groups[0].mapping.unitB;return validateThicknessProject(p)})()"),/旧工程/)
+  const a=Float64Array.from([1,100,3,NaN,5,7])
+  assert.equal(S.filter(a,2,3)[1],3)
+  assert.equal(S.filter(a,1,3)[4],6)
+  assert.equal(S.filter(a,3,0,100,10)[4],5)
+  assert.equal(S.filter(a,4,0,100,10)[4],0)
+  assert.throws(()=>S.filter(a,3,0,100,60))
+  assert.deepEqual(S.histogram(a,2).bins,[4,1])
+  assert.equal(S.pairs(a,[2,200,6,0]).n,3)
+  assert.equal(S.pairs(a,[2,200,6,0]).r,1)
+  const cap=S.capability([1,2,3],0,4,true)
+  assert.ok(Math.abs(cap.cp-.752)<1e-9&&cap.cp===cap.cpk)
+  assert.ok(S.capability([1,1,NaN,5,5],0,6,true).warning)
+  assert.ok(S.capability([1,2,3],0,6,false).warning)
+  console.log('PASS mixed probes, source rows, missing slots, project, filters, histogram, paired channels and capability')
+}
 async function integration(){
   const r=page('repeatability'), t=page('thickness');
   await r.c.load([data]);
@@ -110,4 +150,4 @@ async function integration(){
   assert.match(t.el('mapping').textContent,/已取消/);
   assert.equal(t.run('groups[0].t.m'),501);
 }
-(async()=>{await streamTests();await integration();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
