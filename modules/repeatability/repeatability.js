@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const C=window.RepeatabilityCore,$=id=>document.getElementById(id),palette=['#2465ef','#0f9a80','#9555ce','#d87e29','#167ea8','#d54d7b','#70849c'];
+const Input=window.MeasurementInput,C=window.RepeatabilityCore,$=id=>document.getElementById(id),palette=['#2465ef','#0f9a80','#9555ce','#d87e29','#167ea8','#d54d7b','#70849c'];
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>Number.isFinite(v)?v.toFixed(3):'—',reasonText={missing:'缺值/非数字',device:'设备无效码',range:'超出范围',mad:'MAD 离群'};
 let files=[],results=[],failures=[],demo=false,offsets=new Map(),bounds=null,version=0,reading=false,selected=new Set();
@@ -32,7 +32,7 @@ if(e.target.hasAttribute('data-select-batch')){
   if(e.target.checked)selected.add(r);else selected.delete(r);
   refreshBatchTools();return;
 }
-let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}r.header=n;r.col=C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
+let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(reading){renderMaps();return}if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}if(files.reduce((sum,f)=>sum+f.rows.length-(f===r?n:f.header)-1,0)>Input.MAX_ROWS){status('调整表头后超过 100 万条记录');renderMaps();return}r.header=n;r.col=C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
 if($('sync').checked&&k!=='header')syncMapping(i);renderMaps();calculate()});
 $('maps').addEventListener('click',e=>{let b=e.target.closest('[data-copy]');if(b){syncMapping(+b.dataset.copy);renderMaps();calculate()}});
 $('selectAllBatches').onchange=()=>{if(reading)return;selected=$('selectAllBatches').checked?new Set(files):new Set();refreshBatchTools()};
@@ -55,9 +55,20 @@ $('dismissFailures').onclick=()=>{
   failures=[];renderMaps();calculate();status('已清除读取失败记录；导入成功的批次未改变。');
 };
 function parseOptions(){let min=$('min').value.trim()===''?NaN:Number($('min').value),max=$('max').value.trim()===''?NaN:Number($('max').value),k=Number($('madK').value),extra=$('extra').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean).map(C.number);if(['min','max','madK'].some(id=>$(id).validity.badInput)||(Number.isFinite(min)&&Number.isFinite(max)&&min>max)||!Number.isFinite(k)||k<=0||extra.some(v=>!Number.isFinite(v)))throw Error('请核对有效范围、MAD 倍数和额外无效码。');return {min,max,madK:k,extra,device:$('device').checked,mad:$('mad').checked}}
-function calculate(){resetPointwise('数据或筛选设置已更新，请重新确认同测点关系。');let o;if(files.length){try{o=parseOptions()}catch(e){text('quality',e.message+' 当前仍显示上一次有效计算，修正设置后可导出。');for(const id of ['csvSummary','csvDetail','png','align','unalign'])$(id).disabled=true;return}}results=files.length?files.map(r=>C.analyze(r,o)):[];offsets.clear();bounds=null;text('alignStatus','原始采样序号 · 剔除点保留空隙；自动对齐只改变图形横坐标。');$('begin').value='';$('end').value='';renderSummary();renderSeries();draw();pointDataValid=files.length>=2;refreshPointControls()}
+function qualityWarning(){
+  const alerts=results.flatMap((r,i)=>{
+    const file=files[i];
+    return Input.warnings({name:r.name,column:C.columns(file)[file.col],unit:r.unit,
+      valid:r.stats.n,total:r.rows,unmapped:r.unmapped,invalid:r.counts.device+r.counts.missing,
+      excluded:r.counts.range+r.counts.mad,custom:!$('device').checked});
+  });
+  if(failures.length)alerts.unshift(failures.length+' 个文件未参与计算，请核对批次');
+  return Input.summary(alerts);
+}
+function calculate(){Input.display($('measurementWarning'),'');resetPointwise('数据或筛选设置已更新，请重新确认同测点关系。');let o;if(files.length){try{o=parseOptions()}catch(e){text('quality',e.message+' 当前仍显示上一次有效计算，修正设置后可导出。');for(const id of ['csvSummary','csvDetail','png','align','unalign'])$(id).disabled=true;return}}results=files.length?files.map(r=>C.analyze(r,o)):[];offsets.clear();bounds=null;text('alignStatus','原始采样序号 · 剔除点保留空隙；自动对齐只改变图形横坐标。');$('begin').value='';$('end').value='';renderSummary();renderSeries();draw();pointDataValid=files.length>=2;refreshPointControls()}
 function renderSummary(){let active=results.filter(r=>r.stats.n>0),n=active.reduce((a,r)=>a+r.stats.n,0),rows=results.reduce((a,r)=>a+r.rows,0),counts={missing:0,device:0,range:0,mad:0};for(let r of results)for(let k in counts)counts[k]+=r.counts[k];let total=C.stats((function*(){for(const r of active)for(const p of r.points)if(p.use)yield p.value})()),means=C.stats(active.map(r=>r.stats.mean)),unmapped=results.filter(r=>r.unmapped).reduce((a,r)=>a+r.rows,0);
 let excluded=Object.values(counts).reduce((a,b)=>a+b,0);text('quality',files.length?'总记录 '+rows.toLocaleString()+' ｜ 有效 '+n.toLocaleString()+' ｜ 缺值/非数字 '+counts.missing+' ｜ 设备无效码 '+counts.device+' ｜ 范围排除 '+counts.range+' ｜ MAD 排除 '+counts.mad+' ｜ 未映射 '+unmapped+(failures.length?' ｜ 读取失败 '+failures.length+' 个文件':''):'暂无统计结果');
+Input.display($('measurementWarning'),qualityWarning());
 let metrics=[['有效数据点',n.toLocaleString(),'各批次合计'],['平均值',fmt(total.mean),'μm · 合并测点'],['最小 / 最大',fmt(total.min)+' / '+fmt(total.max),'μm · 合并测点'],['合并极差',fmt(total.range),'μm · 含样品形貌'],['批次均值 3σ',fmt(means.sd*3),'μm · '+means.n+' 个有效批次'],['批次均值极差',means.n>1?fmt(means.range):'—','μm · 批次等权']];$('stats').innerHTML=metrics.map(x=>'<div class="metric"><small>'+E(x[0])+'</small><strong>'+E(x[1])+'</strong><small>'+E(x[2])+'</small></div>').join('');
 $('summary').querySelector('tbody').innerHTML=results.map((r,i)=>{let t=r.stats,rs=files[i];return '<tr><td>'+E(r.name)+'<br><small>'+E(C.columns(rs)[rs.col]||'未映射')+' · '+E(r.unit)+'</small></td><td>'+r.rows+' / '+t.n+'</td>'+[t.mean,t.sd,t.sd*3,t.range,t.min,t.max].map(v=>'<td>'+fmt(v)+'</td>').join('')+'<td>'+ (r.unmapped?'<span class="error">待映射</span>':Object.keys(counts).filter(k=>r.counts[k]).map(k=>E(reasonText[k])+': '+r.counts[k]).join('；')||'无')+(r.examples.length?'<details><summary>原始异常样本</summary>'+r.examples.map(p=>'<div>行 '+p.line+'：'+E(p.raw||'空值')+'（'+E(reasonText[p.reason])+'）</div>').join('')+'</details>':'')+'</td></tr>'}).join('')+failures.map(f=>'<tr><td>'+E(f.name)+'</td><td colspan="8" class="error">'+E(f.error)+'</td></tr>').join(''); 
 for(let id of ['csvSummary','csvDetail','png'])$(id).disabled=!files.length;$('align').disabled=active.length<2;$('unalign').disabled=!offsets.size;
@@ -130,7 +141,7 @@ function renderPointReport(){
   $('pointMetrics').innerHTML=metrics.map(x=>'<div class="metric"><small>'+E(x[0])+'</small><strong>'+E(x[1])+'</strong><small>'+E(x[2])+'</small></div>').join('');
   $('pointAudit').querySelector('tbody').innerHTML=r.audit.map((a,i)=>'<tr><td>'+E((i+1)+' · '+a.name)+'</td>'+[a.total,a.blank,a.duplicateRows,a.invalid,a.eligible,a.eligible-r.matched.length].map(v=>'<td>'+v.toLocaleString()+'</td>').join('')+'</tr>').join('');
   const coverage=r.reference?(100*r.coverage).toFixed(1)+'%':'—';
-  text('pointReference','以首批唯一有效测点为基准：'+r.matched.length.toLocaleString()+' / '+r.reference.toLocaleString()+'，覆盖率 '+coverage+'。'+(hasLimit?' 自定极差上限 '+fmt(limit)+' μm；'+over.toLocaleString()+' 个测点超限。':' 未设置极差上限。'));
+  text('pointReference',(r.reference && r.coverage<0.95?'⚠ 覆盖率低于 95%，请检查缺失、重复编号或筛选条件。':'')+'以首批唯一有效测点为基准：'+r.matched.length.toLocaleString()+' / '+r.reference.toLocaleString()+'，覆盖率 '+coverage+'。'+(hasLimit?' 自定极差上限 '+fmt(limit)+' μm；'+over.toLocaleString()+' 个测点超限。':' 未设置极差上限。'));
   text('pointStatus',!validPointLimit()?'请填写非负的有限极差上限，或留空；当前禁止导出。':!r.matched.length?'没有所有批次都唯一且有效的共同测点，请检查编号、滤除项和测点对应关系。':(r.mode==='id'?'按测点编号精确匹配':'按原始采样序号匹配')+'；'+r.matched.length.toLocaleString()+' 个完整共同测点。'+(r.coverage<1?' 部分测点未纳入，请展开匹配质量。':'')+(failures.length?' 注意：'+failures.length+' 个读取失败文件未参与。':'')+(demo?' 模拟趋势示例含人工水平错位，仅演示算法，不代表同位置实测。':''));
   $('pointOutput').hidden=false;if(!hasLimit)$('pointOnlyOver').checked=false;
   refreshPointControls();renderPointPage();
@@ -164,7 +175,7 @@ $('pointExport').onclick=()=>{
   const r=pointReport,limit=pointLimit(),hasLimit=Number.isFinite(limit);
   let filter;try{filter=parseOptions()}catch(e){resetPointwise('筛选设置已改变，请重新计算。');return}
   const metadata=[['数据来源',demo?'模拟示例':'导入文件'],['匹配',r.mode==='id'?'编号精确匹配':'原始采样序号（已确认同位）'],['完整共同测点',r.matched.length],['基准批次唯一有效',r.reference],['均方根 SD(μm)',r.rms],['自定极差上限(μm)',hasLimit?limit:'未设'],['判定','仅自定极差筛查，非绝对精度或标准验收'],['读取失败文件数',failures.length],['范围下限(μm)',Number.isFinite(filter.min)?filter.min:'不限'],['范围上限(μm)',Number.isFinite(filter.max)?filter.max:'不限'],['排除已知设备码',filter.device?'是':'否'],['额外原始无效码',filter.extra.join('；')],['MAD',filter.mad?filter.madK:'关闭']];
-  metadata.push([],['批次序号','文件','测量列','输入单位','编号列','总记录','空编号','重复编号涉及行','非重复无效行','唯一有效','未匹配']);
+  metadata.push(['数据质量',qualityWarning()],['覆盖率提醒',r.reference&&r.coverage<0.95?'低于 95%，请核对测点':''],[],['批次序号','文件','测量列','输入单位','编号列','总记录','空编号','重复编号涉及行','非重复无效行','唯一有效','未匹配']);
   r.audit.forEach((a,i)=>metadata.push([i+1,a.name,C.columns(files[i])[files[i].col],C.selectedUnit(files[i]),r.mode==='id'?C.columns(files[i])[files[i].point]:'原始采样序号',a.total,a.blank,a.duplicateRows,a.invalid,a.eligible,a.eligible-r.matched.length]));
   const head=['测点','重复次数','均值(μm)','样本SD(μm)','极差(μm)','3σ(μm)','最小(μm)','最大(μm)','极差上限结果'];
   r.audit.forEach((a,i)=>{const label=(i+1)+' · '+a.name;head.push(label+' 原始行',label+' 原始采样序号',label+' 原始值',label+' 测量值(μm)')});
@@ -177,13 +188,20 @@ $('pointExport').onclick=()=>{
   if(chunk.length)parts.push(csv(chunk),'\r\n');
   save(new Blob(parts,{type:'text/csv;charset=utf-8'}),(demo?'示例_':'')+'同测点重复性完整报告.csv');
 };
-$('csvSummary').onclick=()=>{let rows=[['数据来源',demo?'示例':'导入文件'],['文件','测量列','输入单位','总记录','有效','均值(μm)','样本SD(μm)','3σ(μm)','极差(μm)','最小(μm)','最大(μm)','缺值/非数字','设备无效码','范围排除','MAD排除','状态']];results.forEach((r,i)=>rows.push([r.name,C.columns(files[i])[files[i].col],r.unit,r.rows,r.stats.n,...[r.stats.mean,r.stats.sd,r.stats.sd*3,r.stats.range,r.stats.min,r.stats.max].map(fmt),...Object.values(r.counts),r.unmapped?'未映射':'']));for(let f of failures)rows.push([f.name,'','','','','','','','','','','','','','读取失败：'+f.error]);let means=C.stats(results.filter(r=>r.stats.n).map(r=>r.stats.mean));rows.push(['批次均值 3σ (μm)',fmt(means.sd*3)],['批次均值极差 (μm)',means.n>1?fmt(means.range):'—']);saveCsv(rows,'重复性统计.csv')};
+$('csvSummary').onclick=()=>{let rows=[['数据来源',demo?'示例':'导入文件'],['文件','测量列','输入单位','总记录','有效','均值(μm)','样本SD(μm)','3σ(μm)','极差(μm)','最小(μm)','最大(μm)','缺值/非数字','设备无效码','范围排除','MAD排除','状态']];results.forEach((r,i)=>rows.push([r.name,C.columns(files[i])[files[i].col],r.unit,r.rows,r.stats.n,...[r.stats.mean,r.stats.sd,r.stats.sd*3,r.stats.range,r.stats.min,r.stats.max].map(fmt),...Object.values(r.counts),r.unmapped?'未映射':'']));for(let f of failures)rows.push([f.name,'','','','','','','','','','','','','','读取失败：'+f.error]);let means=C.stats(results.filter(r=>r.stats.n).map(r=>r.stats.mean));rows.push(['批次均值 3σ (μm)',fmt(means.sd*3)],['批次均值极差 (μm)',means.n>1?fmt(means.range):'—']);rows.push(['数据质量',qualityWarning()]);saveCsv(rows,'重复性统计.csv')};
 $('csvDetail').onclick=()=>{let rows=[['文件','源文件行','原始采样序号','测点编号','原始值','原单位','换算值(μm)','状态']];for(let r of results)for(let p of r.points)rows.push([r.name,p.line,p.i,p.id,p.raw,r.unit,Number.isFinite(p.value)?p.value:'',p.use?'纳入':reasonText[p.reason]]);saveCsv(rows,'重复性测点明细.csv')};
-function decode(buffer){let bytes=new Uint8Array(buffer);if(bytes[0]===255&&bytes[1]===254)return new TextDecoder('utf-16le').decode(buffer);if(bytes[0]===254&&bytes[1]===255)return new TextDecoder('utf-16be').decode(buffer);try{return new TextDecoder('utf-8',{fatal:true}).decode(buffer)}catch{return new TextDecoder('gb18030').decode(buffer)}}
 async function loadFiles(list){
   if(!list.length||reading)return;
   const append=files.length>0&&!demo&&$('importMode').value==='append';
   if(files.length&&!demo&&!append&&!confirm('替换当前重复性数据？请先导出需要保留的结果。'))return;
+  try{Input.preflight(list)}catch(e){status(e.message);return}
+  const controller=new AbortController(), signal=controller.signal;
+  const progress=Input.meter($('readMeter'),list,controller);
+  let available=Input.MAX_CELLS, usedRows=0, offset=0, index=0;
+  if(append)for(const file of files){
+    usedRows+=file.rows.length;
+    for(const row of file.rows)available-=row.cells.length;
+  }
   reading=true;refreshBatchTools();refreshPointControls();const token=++version,previousCount=files.length;
   status('正在读取 '+list.length+' 个文件…');
   let next=[],errors=[],count=append?files.reduce((n,r)=>n+r.rows.length-r.header-1,0):0;
@@ -192,12 +210,18 @@ async function loadFiles(list){
     for(const file of list){
       if(token!==version)return;
       try{
-        if(file.size>40*1024*1024)throw Error('单文件超过 40 MB');
-        const r=C.setupRecord(file.name,decode(await file.arrayBuffer()));
+        if(next.length+(append?files.length:0)>=5000)throw Error('累计最多 5000 个文件');
+        const parsed=await Input.read(file,{signal,progress:progress(index,offset),
+          maxRows:1005000-usedRows,maxCells:available});
+        const r=C.fromRows(file.name,parsed.rows,parsed.delimiter);
         const n=r.rows.length-r.header-1;
         if(count+n>1000000)throw Error('累计超过 1,000,000 条，未导入此文件');
-        count+=n;next.push(r);
-      }catch(e){errors.push({name:file.name,error:e.message||'读取失败'})}
+        count+=n;available-=parsed.cells;usedRows+=r.rows.length;next.push(r);
+       }catch(e){
+        if(signal.aborted){status('已取消导入，原工作区未替换。');return}
+        errors.push({name:file.name,error:e.message||'读取失败'});
+      }
+      offset+=file.size;index++;
     }
     if(token!==version)return;
     if(!next.length){
@@ -212,7 +236,7 @@ async function loadFiles(list){
     text('source',files.length+' 个导入文件');
     status((append?'已追加 ':'已读取 ')+next.length+' / '+list.length+' 文件，新增 '+(count-startingCount).toLocaleString()+' 条，当前共 '+files.length+' 个文件'+(errors.length?'；失败 '+errors.length+' 个，请查看下方原因。':'，请核对列与单位。'));
     renderMaps();calculate();
-  }finally{reading=false;refreshBatchTools();refreshPointControls()}
+  }finally{$('readMeter').hidden=true;reading=false;refreshBatchTools();refreshPointControls()}
 }
 $('pick').onclick=()=>$('fileInput').click();
 MeasurementImport.bind({input:$('fileInput'),anchor:$('importStatus'),onFiles:loadFiles});
@@ -225,7 +249,10 @@ function repeatabilityProjectSnapshot(){
   parseOptions();
   if(!validPointLimit())throw Error('请先修正同测点极差上限');
   return {
-    demo,files:files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,col:f.col,point:f.point,unit:f.unit})),
+    // Freeze the effective unit for mapped, unitless automatic columns. Older v1
+    // readers ignore defaultUnit and would otherwise interpret these values as mm.
+    defaultUnit:Input.DEFAULT_UNIT,demo,files:files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,col:f.col,point:f.point,
+      unit:f.unit==='auto'&&f.col>=0&&!C.unitFromHeader(C.columns(f)[f.col])?C.selectedUnit(f):f.unit})),
     failures:failures.map(f=>({name:f.name,error:f.error})),
     settings:{min:$('min').value,max:$('max').value,madK:$('madK').value,extra:$('extra').value,
       device:$('device').checked,mad:$('mad').checked,sync:$('sync').checked,importMode:$('importMode').value},
@@ -239,6 +266,8 @@ function validateRepeatabilityProject(p){
   assert(Array.isArray(p.files)&&p.files.length<=5000,'项目文件数超过 5000 或格式无效');
   assert(!isDemo||p.files.length>0,'模拟项目缺少数据');
   let count=0,recordCount=0;
+  if(p.defaultUnit!==undefined)assert(p.defaultUnit===Input.DEFAULT_UNIT,'工程默认单位不兼容');
+  let remainingCells=Input.MAX_CELLS;
   const nextFiles=p.files.map((f,i)=>{
     object(f,'文件 '+(i+1));
     assert(Array.isArray(f.rows)&&f.rows.length>=2,'文件缺少原始数据行');
@@ -248,12 +277,15 @@ function validateRepeatabilityProject(p){
     const rows=f.rows.map(r=>{
       object(r,'原始记录');
       assert(Array.isArray(r.cells)&&r.cells.length>0&&r.cells.length<=2000,'列数量超出允许范围（2000）');
+      remainingCells-=r.cells.length;assert(remainingCells>=0,'项目超过 800 万单元格');
       const cells=r.cells.map(x=>string(x,1000000,'原始单元格'));
       assert(cells.some(x=>x!==''),'原始记录不应全部为空');
       const line=integer(r.line,prev+1,Number.MAX_SAFE_INTEGER,'原始文件行号');prev=line;return {cells,line};
     });
     const rec={name:string(f.name,10000,'文件名'),rows,delimiter:enumeration(f.delimiter,[',','\t',';'],'分隔符'),header};
     const n=C.columns(rec).length;rec.col=integer(f.col,-1,n-1,'测量列');rec.point=integer(f.point,-1,n-1,'测点编号列');rec.unit=enumeration(f.unit,['auto','mm','μm','nm'],'输入单位');
+    // Unmarked v1 projects used mm when auto detection had no unit.
+    if(p.defaultUnit===undefined && rec.unit==='auto' && rec.col>=0 && !C.unitFromHeader(C.columns(rec)[rec.col]))rec.unit='mm';
     return rec;
   });
   assert(Array.isArray(p.failures)&&p.failures.length<=5000,'失败记录格式无效');

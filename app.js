@@ -70,6 +70,19 @@ function renderTestConclusion(){
   const included=all.filter(p=>p.use).length, over=all.filter(p=>p.over).length
   let thick=limited()?'厚度限值（'+(config.low||'不限')+' 至 '+(config.high||'不限')+' μm）：'+(included?over+' 个纳入点超限，限内比例 '+(100*(included-over)/included).toFixed(2)+'%；未纳入点不判定。':'无纳入点，不作限值判定。'):'未设置厚度限值，不判定厚度合格性。'
   testConclusion=ThicknessConclusion.build(groups,{sample:$('sample').value,channel:$('channel').value,scope:scopeLabel(),demo,fixed:$('conclusionFixed').checked,limit:limit.value,badInput:!!limit.validity?.badInput,context:context.value,thicknessText:thick})
+  const notices=groups.flatMap(g=>{
+    const m=g.mapping;
+    if(!m)return [];
+    const codes=parseCodes(m.codes);
+    return Input.warnings({name:g.b,column:m.column,second:m.second,unit:m.unit,
+      total:g.a.length,valid:g.t.n,invalid:g.invalid,excluded:g.filtered,
+      custom:Input.CODES[m.unit].some(code=>!codes.includes(code))});
+  });
+  const retained=all.filter(p=>p.bad&&p.use).length;
+  if(retained)notices.unshift('已保留 '+retained+' 个统计异常点，请复核原始值');
+  const warning=Input.summary(notices);
+  Input.display($('measurementWarning'),warning);
+  if(warning)testConclusion.summary+='\n'+warning;
   $('result').textContent=testConclusion.summary
   $('conclusionEvidence').innerHTML=table([testConclusion.headers,...testConclusion.evidence.map(row=>row.map(esc))])
   $('conclusionStatus').textContent=testConclusion.limit.status==='invalid'?'请输入非负有限数值，或留空。无效限值不会产生判定。':'3σ 上限与厚度上下限独立；等于上限视为限内（按未四舍五入数值）。'
@@ -174,10 +187,8 @@ function help(){modal('使用说明','<p>导入一个或多个 CSV，核对表�
 function manage(){modal('数据管理',raw.map((g,i)=>'<div class=row style="margin:12px 0"><div class=grow style="overflow-wrap:anywhere">'+esc(g.b)+'<br><small>'+esc([g.s,g.c,g.method,g.file,g.a.length+' 点'].filter(Boolean).join(' · '))+'</small></div><button onclick="del('+i+')" '+(raw.length===1?'disabled':'')+'>移除</button></div>').join(''),'恢复示例数据',()=>{if(demo||confirm('清空当前数据并恢复示例？')){examples();$('modal').close()}})}
 function del(i){raw.splice(i,1);refresh();manage()}
 
-function parse(text){let sep=[',','\t',';'].sort((a,b)=>text.slice(0,4096).split(b).length-text.slice(0,4096).split(a).length)[0],a=[],r=[],v='',q=false
-for(let i=0;i<=text.length;i++){let s=text[i]??'\n';if(s==='"'){if(q&&text[i+1]==='"'){v+=s;i++}else q=!q}else if(!q&&(s===sep||s==='\n')){r.push(v.trim());v='';if(s==='\n'){if(r.some(Boolean))a.push(r);r=[]}}else v+=s}
-return a}
-const deviceCodes={ 'μm':'-2147,-2147483648,-2147483.647,-2147483.65,-2147483.648', mm:'-2147,-2147483648,-2147.483647,-2147.48365,-2147.483648', nm:'-2147,-2147483648,-2147483647' };
+const Input=MeasurementInput;
+const deviceCodes=Object.fromEntries(Object.entries(Input.CODES).map(([unit,codes])=>[unit,codes.join(',')]));
 function parseCodes(value){let parts=value.split(/[,，]/).map(v=>v.trim()).filter(Boolean);if(parts.some(x=>!Number.isFinite(Number(x))))throw Error('设备错误码必须是数字，以逗号分隔');return parts.map(Number)}
 function measurementNumber(value,codes){let t=String(value??'').trim();if(t===''||!Number.isFinite(Number(t)))return NaN;let n=Number(t);return codes.includes(n)?NaN:n}
 function getMappingHeaders(f){return f.h<0?f.a[0].map((v,j)=>'列 '+(j+1)):f.a[f.h]}
@@ -202,28 +213,59 @@ function syncMapping(i){
   }
   $('syncStatus').textContent='已同步 '+applied+' 个文件的列、单位、通道和换算设置（不改批次名）。'+(skips.length?'需手动核对：'+skips.join('、'):'');
 }
-let files=[]
-function imports(){modal('导入测量数据','<input type=file multiple accept=".csv,.txt,.tsv" hidden id=pick><button class=drop onclick="$(\'pick\').click()">点击选择或拖入 CSV 文件（支持多选）</button><p>自动识别中文编码及逗号、制表符、分号分隔的数据。'+(demo?'导入后会替换示例数据。':'新批次将追加到当前数据。')+'</p><div id=mapping></div>');$('pick').onchange=e=>read(e.target.files)}
+let files=[],pendingRead=null
+function imports(){pendingRead?.abort();files=[];modal('导入测量数据','<input type=file multiple accept=".csv,.txt,.tsv" hidden id=pick><button class=drop onclick="$(\'pick\').click()">点击选择或拖入 CSV 文件（支持多选）</button><p>自动识别中文编码及逗号、制表符、分号分隔的数据。'+(demo?'导入后会替换示例数据。':'新批次将追加到当前数据。')+'</p><div class="measurement-meter" id="readMeter" hidden><span role="status"></span><progress aria-label="文件读取进度"></progress><button type="button">取消导入</button></div><div id=mapping></div>');$('pick').onchange=e=>read(e.target.files)
+  $('modal').onclose=()=>{if(!$('modal').open){pendingRead?.abort();files=[]}}
+}
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();imports();read(e.dataTransfer.files)}
 const thick=/厚度|测厚|thick|膜厚|厚差/i
-async function read(list){if(!list.length)return;let box=$('mapping');box.textContent='正在解析…';try{files=await Promise.all([...list].map(async f=>{let b=await f.arrayBuffer(),bom=new Uint8Array(b,0,Math.min(2,b.byteLength)),s=new TextDecoder(bom[0]===255&&bom[1]===254?'utf-16le':bom[0]===254&&bom[1]===255?'utf-16be':'utf-8').decode(b);if(s.includes('�'))s=new TextDecoder('gb18030').decode(b);let a=parse(s);if(a.length<2)throw Error(f.name+' 缺少数据行');let h=a.slice(0,80).findIndex(r=>r.some(v=>thick.test(v))&&r.length>1);if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d|测量值/i.test(v)));return {name:f.name,a,h:Math.max(0,h)}}))
+async function read(list){
+  if(!list.length)return;
+  pendingRead?.abort();
+  const controller=pendingRead=new AbortController(), signal=controller.signal;
+  const box=$('mapping'),meter=$('readMeter'),selection=Array.from(list);
+  files=[];box.textContent='';
+  try{
+    Input.preflight(selection);
+    const progress=Input.meter(meter,selection,controller), staged=[];
+    let offset=0, cells=Input.MAX_CELLS, rows=1005000-(demo?0:raw.reduce((n,g)=>n+g.a.length,0));
+    for(const [i,file] of selection.entries()){
+      let parsed;
+      try{parsed=await Input.read(file,{plain:true,maxCells:cells,maxRows:rows,signal,progress:progress(i,offset)})}
+      catch(e){throw Error(file.name+' · '+e.message)}
+      if(signal.aborted)return;
+      const a=parsed.rows;
+      cells-=parsed.cells;rows-=a.length;offset+=file.size;
+      let h=a.slice(0,80).findIndex(r=>r.some(v=>thick.test(v))&&r.length>1);
+      if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d|测量值/i.test(v)));
+      staged.push({name:file.name,a,h:Math.max(0,h)});
+    }
+    files=staged;
 box.innerHTML='<div class=fields>'+field('sn','默认样品名称',null,demo?'玻璃样品 01':$('sample').value)+field('method','测量方式',['对射测厚','白光干涉测厚','光谱共焦','其他测厚'],'对射测厚')+'</div>'+files.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(f.name)+'</summary>'+field('head'+i,'表头行号（忽略空行，0 表示无表头）',null,f.h+1)+'<div id="map'+i+'"></div></details>').join('')+'<p id=syncStatus role=status></p><p id=err style="color:#bd4522"></p><button class=primary id=load>确认导入并计算</button>'
 files.forEach((f,i)=>{mapFile(i);$('head'+i).onchange=()=>mapFile(i)});$('load').onclick=loadFiles
-}catch(e){box.textContent='解析失败，'+e.message}}
+  }catch(e){
+    if(pendingRead===controller){files=[];box.textContent=signal.aborted?'已取消导入，原数据保留。':'解析失败，'+e.message}
+  }finally{
+    if(pendingRead===controller){pendingRead=null;meter.hidden=true;$('pick').value=''}
+  }
+}
 function mapFile(i){let f=files[i],h=+$('head'+i).value-1;f.h=h;let box=$('map'+i);if(!Number.isInteger(h)||h< -1||h>=f.a.length-1){box.textContent='表头行无效';return}
 let a=h<0?f.a[0].map((v,j)=>'列 '+(j+1)):f.a[h],names=a.map((s,j)=>(j+1)+' · '+s),find=r=>names[a.findIndex(v=>r.test(v))],p=find(thick)||find(/测量值|距离|dist|CH\d/i)||names.at(-1),opt=(k,n,r)=>field(k+i,n,['不指定',...names],find(r)||'不指定')
-box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'输入单位',['μm','mm','nm'],/mm|毫米/i.test(p)?'mm':/nm|纳米/i.test(p)?'nm':'μm')+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('base'+i,'基准（同输入单位）',null,0)+field('code'+i,'设备错误码（原始输入单位，逗号分隔）',null,deviceCodes[/mm|毫米/i.test(p)?'mm':/nm|纳米/i.test(p)?'nm':'μm'])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
+box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'输入单位',['μm','mm','nm'],Input.unitFromHeader(p)||Input.DEFAULT_UNIT)+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('base'+i,'基准（同输入单位）',null,0)+field('code'+i,'设备错误码（原始输入单位，逗号分隔）',null,deviceCodes[Input.unitFromHeader(p)||Input.DEFAULT_UNIT])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
 $('v'+i).onchange=()=>{
  const name=a[$('v'+i).selectedIndex]
- const unit=/mm|毫米/i.test(name)?'mm':/nm|纳米/i.test(name)?'nm':/[μµu]m|微米/i.test(name)?'μm':''
- if(unit){$('unit'+i).value=unit;$('unit'+i).onchange()}
+ const unit=Input.unitFromHeader(name)||Input.DEFAULT_UNIT
+ $('unit'+i).value=unit;$('unit'+i).onchange()
 }}
-function loadFiles(){let out=[];try{files.forEach((f,i)=>{let val=k=>$(k+i).value.trim(),idx=k=>$(k+i).selectedIndex,h=+val('head')-1;if(h!==f.h||!Number.isInteger(h)||h< -1||h>=f.a.length-1)throw Error('请核对表头行')
-let v=idx('v'),w=idx('v2')-1,op=idx('formula'),base=+val('base'),fac=[1,1000,.001][idx('unit')],codes=parseCodes(val('code')),map=new Map(),[si,ci,ri,xi,yi]=['s','c','run','x','y'].map(k=>idx(k)-1)
+function loadFiles(){let out=[],count=demo?0:raw.reduce((n,g)=>n+g.a.length,0);try{files.forEach((f,i)=>{let val=k=>$(k+i).value.trim(),idx=k=>$(k+i).selectedIndex,h=+val('head')-1;if(h!==f.h||!Number.isInteger(h)||h< -1||h>=f.a.length-1)throw Error('请核对表头行')
+count+=f.a.length-h-1
+if(count>Input.MAX_ROWS)throw Error('累计超过 1,000,000 条，原数据保留，请分批处理。')
+let v=idx('v'),w=idx('v2')-1,op=idx('formula'),base=+val('base'),fac=Input.UNIT[val('unit')],codes=parseCodes(val('code')),map=new Map(),[si,ci,ri,xi,yi]=['s','c','run','x','y'].map(k=>idx(k)-1)
 if(op&&(w<0||v===w||!Number.isFinite(base)))throw Error('换算时请指定不同的距离列和有效基准')
 if((xi<0)!==(yi<0))throw Error('请同时指定横纵坐标')
 let number=x=>measurementNumber(x,codes)
 for(let j=h+1;j<f.a.length;j++){let r=f.a[j],s=r[si]||$('sn').value.trim()||'样品 01',c=r[ci]||val('ch')||'通道 1',b=r[ri]||val('b')||f.name,key=JSON.stringify([s,c,b]),a=number(r[v]),d=number(r[w]),value=[a,base-a-d,Math.abs(a-d),a+d+base][op]*fac
+if(!map.has(key)&&map.size+out.length+(demo?0:raw.length)>=5000)throw Error('批次超过 5000，请核对样品、通道与批次列')
 if(!map.has(key))map.set(key,{s,c,b,method:$('method').value,file:f.name,mapping:{column:getMappingHeaders(f)[v],second:op?getMappingHeaders(f)[w]:'',unit:val('unit'),formula:$('formula'+i).value,base,codes:val('code')},a:[]});let arr=map.get(key).a;arr.push({i:arr.length+1,v:value,x:r[xi]?+r[xi]:undefined,y:r[yi]?+r[yi]:undefined,original:r[v],original2:op?r[w]:undefined,row:j+1})}
 for(let g of map.values()){if(!g.a.some(p=>Number.isFinite(p.v)))throw Error(f.name+' 中 '+g.b+' 无有效厚度，请核对列与单位');let b=g.b,k=1;while([...(demo?[]:raw),...out].some(q=>q.s===g.s&&q.c===g.c&&q.b===g.b)||g.b==='全部批次')g.b=b+' ('+(++k)+')';out.push(g)}})
 raw=demo?out:raw.concat(out);demo=false;files=[];$('modal').close();$('sample').innerHTML=options([out[0].s]);$('channel').innerHTML=options([out[0].c]);$('batch').selectedIndex=0;refresh();msg('成功导入 '+out.length+' 组测量数据')
@@ -269,7 +311,7 @@ function validateThicknessProject(p){
       const formula=enumeration(m.formula,['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'厚度计算');
       op=['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'].indexOf(formula);
       const base=number(m.base,'基准'),rawCodes=string(m.codes,10000,'设备错误码');
-      codes=parseCodes(rawCodes);fac={'μm':1,mm:1000,nm:.001}[unit];
+      codes=parseCodes(rawCodes);fac=Input.UNIT[unit];
       g.mapping={column:val(m.column),second:val(m.second),unit,formula,base,codes:rawCodes};
     }else assert(group.mapping===null,'示例数据的映射格式无效');
     assert(Array.isArray(group.points)&&group.points.length>0,'批次缺少测点');
@@ -317,4 +359,5 @@ TP?.bind({module:'thickness',saveButton:'projectSave',loadButton:'projectLoad',i
   canOperate:()=>!$('modal').open,hasData:()=>!demo&&raw.length>0});
 
 examples();new ResizeObserver(draw).observe(cv)
+
 
