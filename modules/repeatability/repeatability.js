@@ -249,7 +249,10 @@ function repeatabilityProjectSnapshot(){
   parseOptions();
   if(!validPointLimit())throw Error('请先修正同测点极差上限');
   return {
-    defaultUnit:Input.DEFAULT_UNIT,demo,files:files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,col:f.col,point:f.point,unit:f.unit})),
+    // Freeze the effective unit for mapped, unitless automatic columns. Older v1
+    // readers ignore defaultUnit and would otherwise interpret these values as mm.
+    defaultUnit:Input.DEFAULT_UNIT,demo,files:files.map(f=>({name:f.name,rows:f.rows,delimiter:f.delimiter,header:f.header,col:f.col,point:f.point,
+      unit:f.unit==='auto'&&f.col>=0&&!C.unitFromHeader(C.columns(f)[f.col])?C.selectedUnit(f):f.unit})),
     failures:failures.map(f=>({name:f.name,error:f.error})),
     settings:{min:$('min').value,max:$('max').value,madK:$('madK').value,extra:$('extra').value,
       device:$('device').checked,mad:$('mad').checked,sync:$('sync').checked,importMode:$('importMode').value},

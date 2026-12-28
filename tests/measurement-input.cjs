@@ -88,7 +88,10 @@ async function integration(){
   assert.equal(current.defaultUnit,'μm');
   r.c.project.restore(r.c.project.validate(current));
   assert.match(r.el('measurementWarning').textContent,/缺单位/);
-  assert.equal(r.c.project.snapshot().files[1].unit,'auto');
+  assert.equal(r.c.project.snapshot().files[1].unit,'μm');
+  assert.match(r.el('summary').querySelector('tbody').innerHTML,/501.000/);
+  // Simulate an actual unmarked old v1 file: ambiguous auto fields meant mm.
+  current.files[1].unit='auto';
   delete current.defaultUnit;
   r.c.project.restore(r.c.project.validate(current));
   assert.equal(r.c.project.snapshot().files[1].unit,'mm');

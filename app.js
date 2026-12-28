@@ -237,7 +237,7 @@ async function read(list){
       const a=parsed.rows;
       cells-=parsed.cells;rows-=a.length;offset+=file.size;
       let h=a.slice(0,80).findIndex(r=>r.some(v=>thick.test(v))&&r.length>1);
-      if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d/i.test(v)));
+      if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d|测量值/i.test(v)));
       staged.push({name:file.name,a,h:Math.max(0,h)});
     }
     files=staged;
