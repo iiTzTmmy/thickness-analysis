@@ -59,7 +59,7 @@ $('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置�
 $('inspect').className=o?'warn':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-renderTestConclusion();pg=0;details();tab(mode);globalThis.StudioTools?.refresh()}
+renderTestConclusion();pg=0;details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
 // and the user-selected pooled/batch-mean repetition metrics.
@@ -239,7 +239,18 @@ function syncMapping(i){
   $('syncStatus').textContent='已同步 '+applied+' 个文件的列、单位、通道和换算设置（不改批次名）。'+(skips.length?'需手动核对：'+skips.join('、'):'');
 }
 let files=[],pendingRead=null
-function imports(){pendingRead?.abort();files=[];modal('导入测量数据','<input type=file multiple accept=".csv,.txt,.tsv" hidden id=pick><button class=drop onclick="$(\'pick\').click()">点击选择或拖入 CSV 文件（支持多选）</button><p>自动识别中文编码及逗号、制表符、分号分隔的数据。'+(demo?'导入后会替换示例数据。':'新批次将追加到当前数据。')+'</p><div class="measurement-meter" id="readMeter" hidden><span role="status"></span><progress aria-label="文件读取进度"></progress><button type="button">取消导入</button></div><div id=mapping></div>');$('pick').onchange=e=>read(e.target.files)
+function imports(folder=false){pendingRead?.abort();files=[];modal('导入测量数据','<input type=file multiple accept=".csv,.txt,.tsv" hidden id=pick><button class=drop onclick="$(\'pick\').click()">点击选择或拖入 CSV 文件（支持多选）</button><p>自动识别中文编码及逗号、制表符、分号分隔的数据。'+(demo?'导入后会替换示例数据。':'新批次将追加到当前数据。')+'</p><div class="measurement-meter" id="readMeter" hidden><span role="status"></span><progress aria-label="文件读取进度"></progress><button type="button">取消导入</button></div><div id=mapping></div>');$('pick').onchange=e=>read(e.target.files)
+  if(folder){
+    const picker=$('pick')
+    picker.setAttribute('webkitdirectory','')
+    picker.onchange=()=>{
+      const csv=Array.from(picker.files).filter(f=>/\.(csv|txt|tsv)$/i.test(f.name))
+      if(!csv.length){$('mapping').textContent='目录内没有 CSV、TXT 或 TSV 文件';return}
+      csv.sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath,'zh-CN',{numeric:true}))
+      read(csv)
+    }
+    picker.click()
+  }
   $('modal').onclose=()=>{if(!$('modal').open){pendingRead?.abort();files=[]}}
 }
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();imports();read(e.dataTransfer.files)}
@@ -263,7 +274,7 @@ async function read(list){
       cells-=parsed.cells;rows-=a.length;offset+=file.size;
       let h=a.slice(0,80).findIndex(r=>r.some(v=>thick.test(v))&&r.length>1);
       if(h<0)h=a.slice(0,80).findIndex(r=>r.some(v=>/dist|距离|通道|CH\d|测量值/i.test(v)));
-      staged.push({name:file.name,a,lines:parsed.lines,h:Math.max(0,h)});
+      staged.push({name:file.webkitRelativePath||file.name,a,lines:parsed.lines,h:Math.max(0,h)});
     }
     files=staged;
 box.innerHTML='<div class=fields>'+field('sn','默认样品名称',null,demo?'玻璃样品 01':$('sample').value)+field('method','测量方式',['对射测厚','白光干涉测厚','光谱共焦','其他测厚'],'对射测厚')+'</div>'+files.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+esc(f.name)+'</summary>'+field('head'+i,'表头记录序号（保留内部空行，0 表示无表头）',null,f.h+1)+'<div id="map'+i+'"></div></details>').join('')+'<p id=syncStatus role=status></p><p id=err style="color:#bd4522"></p><button class=primary id=load>确认导入并计算</button>'
@@ -276,7 +287,7 @@ files.forEach((f,i)=>{mapFile(i);$('head'+i).onchange=()=>mapFile(i)});$('load')
 }
 function mapFile(i){let f=files[i],h=+$('head'+i).value-1;f.h=h;let box=$('map'+i);if(!Number.isInteger(h)||h< -1||h>=f.a.length-1){box.textContent='表头行无效';return}
 let a=h<0?f.a[0].map((v,j)=>'列 '+(j+1)):f.a[h],names=a.map((s,j)=>(j+1)+' · '+s),find=r=>names[a.findIndex(v=>r.test(v))],p=find(thick)||find(/测量值|距离|dist|CH\d/i)||names.at(-1),opt=(k,n,r)=>field(k+i,n,['不指定',...names],find(r)||'不指定')
-box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'甲输入单位',['μm','mm','nm'],Input.unitFromHeader(p)||Input.DEFAULT_UNIT)+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('unitB'+i,'乙输入单位',['μm','mm','nm'],Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT)+field('codeB'+i,'乙设备错误码',null,deviceCodes[Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT])+field('base'+i,'基准（按甲单位）',null,0)+field('code'+i,'甲设备错误码（逗号分隔）',null,deviceCodes[Input.unitFromHeader(p)||Input.DEFAULT_UNIT])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>甲、乙分别转换至 μm，基准按甲单位。请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
+box.innerHTML='<div class=scroll>'+table([names,...f.a.slice(h+1,h+4)].map(r=>r.map(esc)))+'</div><div class=fields>'+field('b'+i,'批次名称',null,f.name.includes('/')?f.name:'第 '+((demo?0:raw.length)+i+1)+' 次测量')+field('ch'+i,'默认通道',null,p.match(/CH\s*\d+|通道\s*\d+/i)?.[0]||'通道 1')+field('v'+i,'厚度或距离甲',names,p)+field('unit'+i,'甲输入单位',['μm','mm','nm'],Input.unitFromHeader(p)||Input.DEFAULT_UNIT)+field('formula'+i,'厚度计算',['直接读取','基准 − 甲 − 乙','甲乙差值的绝对值','甲 + 乙 + 基准'],'直接读取')+opt('v2','距离乙',/dist2|距离2/i)+field('unitB'+i,'乙输入单位',['μm','mm','nm'],Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT)+field('codeB'+i,'乙设备错误码',null,deviceCodes[Input.unitFromHeader(find(/dist2|距离2/i))||Input.DEFAULT_UNIT])+field('base'+i,'基准（按甲单位）',null,0)+field('code'+i,'甲设备错误码（逗号分隔）',null,deviceCodes[Input.unitFromHeader(p)||Input.DEFAULT_UNIT])+opt('s','样品列',/样品|sample/i)+opt('c','通道列',/^(通道|通道号|channel|ch)$/i)+opt('run','批次列',/批次|轮次|^run$/i)+opt('x','横坐标列',/^x\b|横坐标|X坐标/i)+opt('y','纵坐标列',/^y\b|纵坐标|Y坐标/i)+'</div><p><small>甲、乙分别转换至 μm，基准按甲单位。请核对输入单位与厚度列；未标注单位时默认 μm。错误码在换算前剔除，可自行修改。</small></p><button onclick="syncMapping('+i+')">将本文件映射同步到匹配表头</button>'; let previous=$('unit'+i).value;$('unit'+i).onchange=()=>{let next=$('unit'+i).value;if($('code'+i).value.trim()===deviceCodes[previous])$('code'+i).value=deviceCodes[next];previous=next}
 let previousB=$('unitB'+i).value
 $('unitB'+i).onchange=()=>{
  const next=$('unitB'+i).value

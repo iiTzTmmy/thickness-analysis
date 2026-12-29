@@ -1,0 +1,15 @@
+#fieldLab{--accent:#1254b0}
+#fieldLab section{padding:14px 16px;margin:14px 0;background:#f5f8fc;border-radius:12px;border:1px solid #dce6f2}
+#fieldLab p{font-size:14px;line-height:1.8;color:#405b79;margin:6px 0 10px}
+#fieldLab textarea{font:14px/1.55 monospace;padding:10px;width:100%;min-height:76px;resize:vertical;background:white;border:1px solid #cbd8eb;border-radius:8px;color:#153558}
+#fieldLab label{margin-block:6px;min-width:0}
+#fieldLab label:has(textarea){flex:1 1 300px}
+#fieldLab [hidden]{display:none!important}
+#labCanvas{width:100%;max-width:960px;height:auto;background:#fff;margin:10px auto;display:block;touch-action:none}
+#labNav button{padding:8px 12px;box-shadow:none}
+#labNav button[aria-pressed=true]{background:#153c72;color:white;border-color:#153c72}
+#fieldLab .scroll{max-height:380px;margin-top:10px}
+#fieldLab #labMessage{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--accent)}
+#fieldLab #labMessage.error{color:#aa341b}
+#labBatch{max-width:min(420px,65vw)}
+#fieldLab input[type=file]{max-width:100%}

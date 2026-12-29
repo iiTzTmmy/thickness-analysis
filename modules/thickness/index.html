@@ -33,7 +33,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 .measurement-meter span{flex:1 1 220px;min-width:0}
 .measurement-meter progress{accent-color:#2465ef;max-width:100%}
 </style><link rel="stylesheet" href="../../module-theme.css"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
-<header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><strong>测厚分析</strong><p class="module-subtitle">厚度统计 · 曲线和表面图 · 测量报告</p></div><div class=grow></div><button class=plain onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav></header>
+<link rel="stylesheet" href="../../field.css?v=15"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><strong>测厚分析</strong><p class="module-subtitle">厚度统计 · 曲线和表面图 · 测量报告</p></div><div class=grow></div><button class=plain onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav></header>
 <main>
 <div class=row><h1>数据分析</h1><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button></div>
 <div class="box row" style="flex-wrap:wrap"><strong style="font-size:15px">本地项目</strong><button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,application/json"><small id="projectStatus" role="status" aria-live="polite">手动保存为本地文件，恢复时重新计算。项目含所选映射的原始测量值，不含未选 CSV 列；请同时保留原 CSV。</small><label class="inline"><input type="checkbox" id="autoDraft">本机自动草稿</label><button id="recover">恢复草稿</button><button id="forget">清除草稿</button><small id="draftState" role="status">默认关闭，仅限本浏览器，最多 20 万点。</small></div>
@@ -42,6 +42,46 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
 <div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><button id=inspect></button></div>
 <div class=row style="margin-top:12px"><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><span class=grow></span><small id=guide>横向拖选曲线，按原始序号重新统计</small></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
+<details class="box pro" id="fieldLab">
+ <summary>现场分析与交付　<small>工件分段 · 目录比对 · 标定 · 频谱 · 区域 · GR&amp;R · PPT</small></summary>
+ <div class="row"><label>分析批次<select id="labBatch"></select></label><span id="labScope"></span><div class="grow"></div><button title="选择包含对射测量和单探头测量目录的上级文件夹" id="labFolder">导入文件夹</button><button id="labRecipe">保存配方</button><button id="labApply">加载配方</button><input type="file" hidden id="recipeFile" accept=".json"></div>
+ <div class="row" id="labNav"></div>
+ <section data-pane="工件分段">
+  <p>按连续无效或识别范围外的原始读数分隔。短间隙保留在段内，按主表的纳入状态统计，识别边界不作为公差。</p>
+  <div class="row"><label>间隙点数<input id="segGap" type="number" value="3"></label><label>最短段长<input id="segMin" type="number" value="10"></label><label>两端各去点<input id="segTrim" type="number" value="0"></label><label>识别下限 μm<input id="segLow" type="number" placeholder="不限"></label><label>识别上限 μm<input id="segHigh" type="number" placeholder="不限"></label><button id="segRun" class="primary">自动分段</button></div>
+  <label>手动调整原序号，每行一段（起点,终点）<textarea id="segEdit" rows="3" placeholder="1,100"></textarea></label><div class="row"><button id="segUpdate">重新统计</button><small>分段 3σ 仅表示段内波动。未纳入点不判定。</small></div>
+ </section>
+ <section data-pane="目录比对" hidden>
+  <p>汇总工作区内全部样品和通道的完整批次，沿用异常点设置，忽略图表选区。按同一根目录中“对射测量/编号”和“单探头测量/编号”、样品与通道配对。多个候选不自动合并。</p>
+  <div class="row"><button id="labAll">全部批次汇总</button><button id="labPairs" class="primary">同编号差值</button></div>
+ </section>
+ <section data-pane="标定与验证" hidden>
+  <p>输入已换算的厚度均值与可追溯标准值（μm）。单点只修正偏置，多点拟合标准值 = k × 测量值 + b。独立验证行不参与拟合。仅预览，不改原始数据或仪器参数。</p>
+  <details><summary>对射基准距离计算</summary><p>仅用于厚度 = 基准 − 甲 − 乙。输入同一时刻的两路有效距离和标准片厚度，统一为 μm。使用多组时取平均基准，并检查各点残差。</p><textarea id="basePairs" placeholder="甲距离,乙距离,标准片厚度"></textarea><button id="baseRun">计算对射基准</button></details>
+  <div class="row"><label>标定数据，每行 测量值,标准值<textarea id="calTrain" placeholder="50.21,50&#10;100.35,100"></textarea></label><label>独立验证，每行 测量值,标准值<textarea id="calCheck" placeholder="75.26,75"></textarea></label></div>
+  <div class="row"><label>标准值 μm<input id="calRef" type="number"></label><button id="calAdd">加入所选批次均值</button><button id="calRun" class="primary">拟合与验证</button></div>
+ </section>
+ <section data-pane="异常与频谱" hidden>
+  <p>使用未做统计剔除的原始厚度。仅适用等时间间隔采样。漂移需固定测点，未记录温度时不能归因于温度变化。频谱取最长连续有效段开头的 2 次幂点数，最多 65536 点，去均值加 Hann 窗。</p>
+  <div class="row"><label>采样频率 Hz<input id="diagRate" type="number"></label><label>跳变阈值 μm<input id="diagJump" type="number" value="1"></label><button id="diagRun">排查丢点与跳变</button><button id="fftRun" class="primary">FFT 频谱</button></div>
+  <label>温度与固定点均值（可选，每行 ℃,μm）<textarea id="tempRows" placeholder="20,500.1&#10;25,500.2"></textarea></label><button id="tempRun">计算温度斜率</button>
+ </section>
+ <section data-pane="空间区域" hidden>
+  <p>在俯视图拖框选择表面区域。统计所有纳入点，含重复坐标。去倾斜 PV 为最小二乘平面竖直残差极差，不能替代最小区域平面度验收。</p>
+  <button id="roiRun">绘制当前批次</button>
+ </section>
+ <section data-pane="GR&amp;R" hidden>
+  <p>平衡交叉试验，粘贴无表头数据，每行 工件,人员,测量值（μm）。每人每件重复次数相同。双因素 ANOVA 保留交互项，负方差分量按 0 计。</p>
+  <textarea id="grrData" rows="6" placeholder="A,张,500.01&#10;A,张,500.02"></textarea><button id="grrRun" class="primary">分析测量系统</button>
+ </section>
+ <section data-pane="报告交付" hidden>
+  <p>导出当前主表样品、通道和选区。沿用下方报告模板的客户、设备和测试人信息。模板可先下载、编辑样式后再导入，保留双花括号占位符和图片位置。照片与模板仅在当前页面使用。批次表最多展示前 8 批，完整数据请导出 Excel。</p>
+  <div class="row"><label>现场照片<input id="sitePhoto" type="file" accept="image/png,image/jpeg"></label><label>自定义模板<input id="pptTemplate" type="file" accept=".pptx"></label><button id="getTemplate">下载空白模板</button><button class="primary" id="pptRun">导出 PPTX</button></div>
+  <label>测试要求及说明<textarea id="reportGoal" maxlength="110"></textarea></label>
+ </section>
+ <p id="labMessage" role="status"></p><canvas hidden id="labCanvas" width="960" height="300"></canvas>
+ <div id="labOutput" hidden><div class="row"><strong id="labTitle"></strong><div class="grow"></div><button id="labExport">导出完整 Excel</button></div><div class="scroll" id="labTable"></div></div>
+</details>
 <details class="box pro" id="pro">
 <summary>专业分析　<small>滤波 · 双游标 · 多通道 · 直方图 · 过程能力</small></summary>
 <div class="row"><label>主批次<select id="proMain"></select></label><label>对比通道 / 批次<select id="proRef"></select></label>
@@ -73,5 +113,5 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <small id=conclusionStatus role=status></small><p id=result aria-live=polite></p></section></div>
 <section class=box><div class=row><h2>分批 3σ 判定与证据</h2><div class=grow></div><small>比较不受上方重复性显示参数影响</small><button id=copyEvidence>复制证据表</button></div><p class=muted>每一导入映射批次独立统计；未确认固定位置时，仅描述批内测点波动。相邻差仅在确认固定位置连续采样时计算，不跨无效、剔除或不连续序号。原始读数精度与取舍规则仍见数据质量和测量明细。</p><div id=conclusionEvidence class=scroll></div></section>
 <section class=box><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option><option>仅超限点</option><option>仅无效点</option><option>仅纳入统计</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=14"></script><script src="../../export.js?v=14"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script></html>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=15"></script><script src="../../export.js?v=15"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=15"></script><script src="../../field-lab.js?v=15"></script></html>
 

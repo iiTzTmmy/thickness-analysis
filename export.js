@@ -1,7 +1,7 @@
 function report(){
   const limit=50000
   const parts=all.length>limit?'<label>Excel 明细分卷（汇总覆盖整个选区）<select id="part">'+options(Array.from({length:Math.ceil(all.length/limit)},(_,i)=>'第 '+(i+1)+' 卷 · '+(i*limit+1)+'–'+Math.min(all.length,(i+1)*limit)+' 点'))+'</select></label>':''
-  modal('导出分析报告','<p>'+esc($('sample').value)+' · '+esc($('channel').value)+' · '+scopeLabel()+'</p><p>PDF 与 HTML 包含当前图形、统计和结论。Excel 包含区间内的测点明细、原始值及导入映射。</p>'+parts+'<div class=row><button id="exportPdf" class=primary onclick="saveReport(\'pdf\')">导出 PDF</button><button onclick="saveReport(true)">导出 Excel</button><button onclick="saveReport(false)">导出 HTML</button></div>')
+  modal('导出分析报告','<p>'+esc($('sample').value)+' · '+esc($('channel').value)+' · '+scopeLabel()+'</p><p>PDF 与 HTML 包含当前图形、统计和结论。Excel 包含区间内的测点明细、原始值及导入映射。</p>'+parts+'<div class=row style="flex-wrap:wrap"><button id="exportPdf" class=primary onclick="saveReport(\'pdf\')">导出 PDF</button><button onclick="saveReport(true)">导出 Excel</button><button onclick="saveReport(false)">导出 HTML</button><button onclick="this.closest(\'dialog\').close();FieldLab.report()">PPT 报告</button></div>')
 }
 function reportMeta(){
  const fields=globalThis.StudioTools?.reportFields()||[]
@@ -38,7 +38,7 @@ files['[Content_Types].xml']='<Types xmlns="'+ns+'package/2006/content-types"><D
 sheets.forEach(([n,a],i)=>files['xl/worksheets/s'+i+'.xml']='<worksheet xmlns="'+main+'"><cols><col min="1" max="1" width="28" customWidth="1"/><col min="2" max="12" width="'+(i?20:95)+'" customWidth="1"/></cols><sheetData>'+a.map(r=>'<row>'+r.map(v=>Number.isFinite(v)?'<c><v>'+v+'</v></c>':'<c t="inlineStr"><is><t>'+esc(v).replace(/[\x00-\x08\x0b-\x1f]/g,'')+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>')
 return zip(files)}
 function zip(files){let parts=[],central=[],off=0,len=0,enc=new TextEncoder(),short=n=>[n&255,(n>>>8)&255],long=n=>[...short(n),...short(n>>>16)],tab=Array.from({length:256},(_,c)=>{for(let i=0;i<8;i++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c})
-for(let [name,s] of Object.entries(files)){let data=enc.encode(s),n=enc.encode(name),crc=-1;for(let b of data)crc=tab[(crc^b)&255]^(crc>>>8);let common=[20,0,0,0,0,0,0,0,33,0,...long(~crc),...long(data.length),...long(data.length),...short(n.length),0,0],head=new Uint8Array([80,75,3,4,...common,...n]),entry=new Uint8Array([80,75,1,2,20,0,...common,...Array(10).fill(0),...long(off),...n]);parts.push(head,data);central.push(entry);off+=head.length+data.length;len+=entry.length}
+for(let [name,s] of Object.entries(files)){let data=s instanceof Uint8Array?s:enc.encode(s),n=enc.encode(name),crc=-1;for(let b of data)crc=tab[(crc^b)&255]^(crc>>>8);let common=[20,0,0,0,0,0,0,0,33,0,...long(~crc),...long(data.length),...long(data.length),...short(n.length),0,0],head=new Uint8Array([80,75,3,4,...common,...n]),entry=new Uint8Array([80,75,1,2,20,0,...common,...Array(10).fill(0),...long(off),...n]);parts.push(head,data);central.push(entry);off+=head.length+data.length;len+=entry.length}
 return new Blob([...parts,...central,new Uint8Array([80,75,5,6,0,0,0,0,...short(central.length),...short(central.length),...long(len),...long(off),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 
 function htmlReport(info,direct=false){

@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="面向工业精密测量的模块化数据分析工作台">
 <title>数据分析工作台</title>
+<link rel="manifest" href="./workbench.webmanifest"><script src="./offline.js?v=15" defer></script>
 <link rel="icon" type="image/svg+xml" sizes="any" href="./probe.svg">
 <link rel="stylesheet" href="./workspace.css?v=tabs4">
-<script src="./modules.js?v=point3" defer></script>
+<script src="./modules.js?v=field15" defer></script>
 <script src="./workspace.js?v=tabs4" defer></script>
 </head>
 <body>
@@ -39,6 +40,7 @@
         <div class="catalog-heading"><div><h2>分析模块</h2><p>选择你的测量任务，进入对应工作区。</p></div><label class="search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="sr-only">搜索分析模块</span><input id="search" type="search" placeholder="搜索模块或功能，按 / 聚焦" autocomplete="off"></label></div>
         <div class="filters" id="filterBar" role="group" aria-label="模块筛选"></div>
         <div id="catalog" class="catalog" aria-live="polite"></div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0"><button type="button" class="filter" id="offlineBtn">启用离线使用</button><small id="offlineNote" role="status"></small></div>
         <section class="workflow" aria-label="使用流程"><div><h2>标准分析流程</h2><p>各模块独立运算，分析结果可按需导出。</p></div><ol><li><b>01</b><span><strong>选择模块</strong><small>进入对应工作区</small></span></li><li><b>02</b><span><strong>导入测量数据</strong><small>核对字段及单位</small></span></li><li><b>03</b><span><strong>分析与验证</strong><small>查看统计和图表</small></span></li><li><b>04</b><span><strong>导出结果</strong><small>保存测试报告</small></span></li></ol></section>
       </section>
       <section id="moduleView" hidden aria-label="模块工作区">

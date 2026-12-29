@@ -1,0 +1,32 @@
+// Explicit opt-in. Only precache static assets under this project scope.
+const prefix='workbench:'+self.registration.scope+':'
+const version=prefix+'15'
+const assets=[
+ './','index.html','probe.svg','workspace.css?v=tabs4','modules.js?v=field15','workspace.js?v=tabs4',
+ 'offline.js?v=15','workbench.webmanifest','module-theme.css','module-theme.css?v=import1',
+ 'project-file.js?v=1','project-profile.js?v=1','module-import.js?v=1','thickness-conclusion.js?v=1',
+ 'measurement-input.js?v=14','measurement-worker.js?v=14','app.js?v=15','export.js?v=15',
+ 'signal-analysis.js?v=14','studio-tools.js?v=14','field.css?v=15','field-core.js?v=15',
+ 'field-lab.js?v=15','field-report.js?v=15','field-template.pptx?v=15',
+ ...['thickness','flatness','data-dashboard','step','roughness','repeatability'].map(m=>'modules/'+m+'/index.html'),
+ 'modules/repeatability/repeatability-core.js?v=14','modules/repeatability/repeatability.js?v=14',
+ 'modules/repeatability/same-point-core.js?v=1','modules/step/step-core.js','modules/step/step.js?v=project1',
+ 'modules/roughness/roughness-core.js','modules/roughness/roughness.js?v=project1'
+].map(path=>new URL(path,self.registration.scope).href)
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(version)
+ await cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})))
+ await self.skipWaiting()
+})()))
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)
+ await self.clients.claim()
+})()))
+self.addEventListener('fetch',e=>{
+ const r=e.request
+ if(r.method!=='GET'||!assets.includes(r.url))return
+ e.respondWith(fetch(r).then(res=>{if(!res.ok)throw Error();return res}).catch(async()=>{
+  const res=await caches.match(r,{cacheName:version})
+  return res||Response.error()
+ }))
+})

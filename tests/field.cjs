@@ -1,0 +1,58 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const F=require('../field-core')
+const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' vs '+y)
+const points=values=>values.map((v,i)=>({v,i:i+1,use:Number.isFinite(v)}))
+const a=points([0,1,2,3,NaN,NaN,4,5,6,7,NaN])
+const r=F.ranges(a,{gap:2,min:2,trim:1})
+assert.deepEqual(r,[[2,3],[8,9]])
+close(F.summarize(a,r)[0][4],1.5)
+assert.throws(()=>F.summarize(a,[[1,3],[3,4]]))
+const base=F.baseline([[250,250,500],[251,251,500]])
+close(base.value,1001);close(base.rows[0][4],1)
+const cal=F.calibrate([[101,100],[201,200]],[[151,150],[251,250]])
+close(cal.offset,-1);close(cal.rows[2][5],0);assert.equal(cal.rows[3][6],'范围外')
+close(F.calibrate([[101,100]],[]).offset,-1)
+assert.throws(()=>F.calibrate([[1,1],[1,2]],[]))
+const signal=points(Array.from({length:1024},(_,i)=>500+2*Math.sin(2*Math.PI*64*i/1024)))
+const spec=F.spectrum(signal,1024)
+assert.equal(spec.peaks[0][0],64);assert.ok(Math.abs(spec.peaks[0][1]-2)<0.001)
+const diag=F.diagnose(a,2,2)
+assert.equal(diag.best.length,4);assert.equal(diag.events.length,2)
+close(F.diagnose(points([100,101,102]),2,1).drift,120)
+const rows=[]
+for(let i of [1,2])for(let op of [1,2])for(let k of [-1,1])rows.push([i,op,10*i+4*op+k])
+const g=F.grr(rows)
+close(g.ev,2);close(g.av,8);close(g.pv,50);close(g.interaction,0)
+assert.throws(()=>F.grr(rows.slice(1)))
+const grid=points([0,1,2,4,3,2])
+const reg=F.region({full:grid,a:grid},3,true)
+close(reg.pick(0,0,2,1).pv,0);close(reg.pick(0,0,0,1).mean,1)
+const dirs=['对射测量','单探头测量'].map((m,i)=>({file:'玻璃/'+m+'/12/a.csv',s:'S',c:'C',t:{m:501-i}}))
+close(F.pairFolders(dirs)[0][6],1);assert.ok(Number.isNaN(F.pairFolders([...dirs,dirs[0]])[0][6]))
+console.log('PASS field ranges, calibration, drift, FFT, crossed ANOVA, spatial region, folder pairing')
+const ctx=vm.createContext({Blob,TextDecoder,TextEncoder,Uint8Array,DecompressionStream,console})
+for(const f of ['export.js','field-report.js'])vm.runInContext(fs.readFileSync(f,'utf8'),ctx)
+const fields=Object.fromEntries('source date sample customer channel device sensor operator goal scope limits photo method filter conditions stats batchnote counts verdict outcome'.split(' ').map(k=>[k,'玻璃 A&B · '+k]))
+for(let i=1;i<=8;i++)for(let j=0;j<6;j++)fields['v'+i+j]='500.01'
+;(async()=>{
+ const template=new Blob([fs.readFileSync('field-template.pptx')])
+ const blob=await ctx.FieldReport.render(template,fields,{})
+ assert.ok(blob.size>100000)
+ if(process.env.PPT_OUT)fs.writeFileSync(process.env.PPT_OUT,Buffer.from(await blob.arrayBuffer()))
+ await assert.rejects(ctx.FieldReport.render(new Blob(['bad']),fields,{}))
+ console.log('PASS 8-slide template expansion and invalid template rejection')
+})().catch(e=>{console.error(e);process.exitCode=1})
+
+// Ensure every new local UI resource remains available in offline mode.
+const hooks={},scope='https://example.invalid/workbench/'
+const sw=vm.createContext({URL,self:{registration:{scope},addEventListener:(k,fn)=>hooks[k]=fn}})
+vm.runInContext(fs.readFileSync('offline-worker.js','utf8'),sw)
+const cached=vm.runInContext('assets',sw)
+for(const path of ['index.html','modules/thickness/index.html']){
+ const html=fs.readFileSync(path,'utf8')
+ for(const [,url] of html.matchAll(/(?:src|href)="(\.[^"]+)"/g)){
+  assert.ok(cached.includes(new URL(url,scope+path).href),url)
+ }
+}
+hooks.fetch({request:{method:'GET',url:scope+'private.csv'},respondWith(){throw Error('Unexpected cache access')}})
+console.log('PASS offline resource inventory and non-asset exclusion')
