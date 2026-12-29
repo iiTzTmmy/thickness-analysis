@@ -47,3 +47,62 @@ assert.equal(run('interval'),null)
 assert.equal(run('all.length'),8)
 console.log('PASS inclusive intervals, unequal batches, threshold boundaries, invalid points, filters and reset')
 
+// Reading lookup is local to the detail view. Two files share point and source numbers.
+node('show').selectedIndex=0
+run(`
+ raw=[50003,49998].map((length,j)=>({
+   s:'玻璃',c:'通道 1',b:'批次'+j,file:'<file>'+j,mapping:{physical:true},
+   a:Array.from({length},(_,k)=>({i:k+1,row:k+5,original:'<raw>',v:k%500===0?NaN:25}))
+ }))
+ filters()
+`)
+const baseline=run('JSON.stringify(metrics)')
+assert.equal(run('readingPages.starts.length'),1001)
+function jump(page){
+ node('pageNumber').value=page
+ node('pageForm').onsubmit({preventDefault(){}})
+}
+jump(501)
+assert.equal(run('visibleReadings[3].g.b'),'批次1')
+assert.equal(run('visibleReadings[3].k'),0)
+jump(1001)
+assert.equal(run('visibleReadings.length'),1)
+assert.equal(run('visibleReadings[0].k'),49997)
+assert.equal(node('next').disabled,true)
+node('show').selectedIndex=3
+node('show').onchange()
+run('const cachedPages=readingPages')
+assert.equal(run('readingPages.n'),201)
+jump(3)
+assert.ok(run('readingPages===cachedPages'))
+assert.equal(run('visibleReadings[0].k'),49500)
+function lookup(key,no){
+ node('readingKey').selectedIndex=key
+ node('readingNumber').value=no
+ node('readingSearch').onsubmit({preventDefault(){}})
+}
+lookup(1,5)
+assert.equal(run('visibleReadings.length'),2)
+node('detail').querySelector=()=>null
+node('closeTrace').focus=()=>{}
+node('readingTrace').scrollIntoView=()=>{}
+run('traceReading(1)')
+assert.ok(node('readingTrace').innerHTML.includes('&lt;file&gt;1'))
+assert.ok(!node('readingTrace').innerHTML.includes('<raw>'))
+assert.equal((node('readingTrace').innerHTML.match(/<tr>/g)||[]).length,4)
+lookup(0,2)
+assert.equal(run('visibleReadings.length'),0)
+assert.ok(node('readingTrace').hidden)
+node('show').selectedIndex=0
+node('show').onchange()
+assert.equal(run('visibleReadings.length'),2)
+assert.equal(run('JSON.stringify(metrics)'),baseline)
+lookup(0,-1)
+assert.ok(node('readingError').textContent)
+node('clearReading').onclick()
+assert.equal(run('readingPages.n'),100001)
+lookup(1,6)
+run('applyInterval(3,5)')
+assert.equal(run('readingQuery'),null)
+assert.equal(run('readingPages.n'),6)
+console.log('PASS 100001 readings, page cursors, source rows, duplicate point IDs, trace escaping, unchanged metrics')

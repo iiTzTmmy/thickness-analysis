@@ -100,3 +100,24 @@ html[data-workspace-module="thickness"] #stats article:first-child{background:#e
  #chart .tabs button{font-size:12px;padding:6px!important}
 }
 @media(max-height:490px){html[data-workspace-module="thickness"] header{position:static}}
+
+#readings form.row{flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+#readingNumber{width:124px}
+#pageNumber{width:84px}
+#readingError{color:#ac351b}
+#readingTrace{padding:12px;background:#eff6ff;border:1px solid #c2dafa;border-radius:10px;margin:12px 0;overflow-wrap:anywhere;scroll-margin-top:var(--nav-offset,106px)}
+#readingTrace .row{justify-content:space-between;flex-wrap:wrap}
+#readingTrace mark{background:#ffecac;color:#563600;font-weight:700}
+#readingTrace .scroll{background:white;margin-top:8px}
+#detail button.trace-point{color:#1355c6;background:#edf4ff;border:0;min-width:46px;padding:4px 9px;text-decoration:underline;text-underline-offset:3px}
+#detail button.trace-point:hover{background:#dbeaff}
+.reading-state{padding:3px 8px;border-radius:6px}
+.reading-state.invalid{background:#e8edf4;color:#384961}
+.reading-state.over{background:#ffe4e1;color:#a32619}
+.reading-state.bad{background:#fff0cf;color:#85490a}
+@media(max-width:620px){
+ #pageForm #page{order:-1;flex-basis:100%}
+ #readings form.row{gap:6px}
+ #readings form button,#detail button.trace-point{min-height:40px}
+ #readingKey,#readingNumber{flex:1 1 42%;min-width:0}
+}
