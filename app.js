@@ -37,7 +37,7 @@ $('applyPt').onclick=()=>applyInterval(+$('fromPt').value,+$('toPt').value)
 $('resetPt').onclick=()=>{interval=null;calc()}
 $('inspect').onclick=()=>{
   if(!limited()){settings();return}
-  $('show').selectedIndex=2;pg=0;details()
+  $('show').selectedIndex=2;resetReadingSearch();details()
   $('show').scrollIntoView({block:'center'});$('show').focus({preventScroll:true})
 }
 function calc(){
@@ -59,7 +59,7 @@ $('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置�
 $('inspect').className=o?'warn':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-renderTestConclusion();pg=0;details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh()}
+renderTestConclusion();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
 // and the user-selected pooled/batch-mean repetition metrics.
@@ -100,14 +100,110 @@ $('conclusionFixed').onchange=renderTestConclusion
 $('copyConclusion').onclick=()=>testConclusion&&copyReportText(testConclusion.summary)
 $('copyEvidence').onclick=()=>testConclusion&&copyReportText([testConclusion.headers,...testConclusion.evidence].map(row=>row.map(v=>String(v).replace(/[\r\n\t]/g,' ')).join('\t')).join('\n'))
 
+// One cursor per page, including when filters leave sparse matches.
+let readingPages=null, readingQuery=null, visibleReadings=[]
+function resetReadingSearch(){
+  readingQuery=null
+  $('readingNumber').value=''
+  $('readingError').textContent=''
+  pg=0
+}
+function indexReadings(only){
+  const match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use][only]
+  const query=readingQuery
+  const matches=p=>(!query||p[query.key]===query.number)&&match(p)
+  const starts=[]
+  let n=0
+  groups.forEach((g,j)=>{
+    // Unfiltered pages can be indexed without walking every reading.
+    if(!only&&!query){
+      for(let k=(100-n%100)%100;k<g.a.length;k+=100)starts.push([j,k])
+      n+=g.a.length
+    }else{
+      for(let k=0;k<g.a.length;k++)if(matches(g.a[k])){
+        if(n%100===0)starts.push([j,k])
+        n++
+      }
+    }
+  })
+  return {groups,only,query,matches,starts,n}
+}
 function details(){
-const only=$('show').selectedIndex,match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use][only]
-const n=only?all.reduce((s,p)=>s+Number(match(p)),0):all.length,limit=Math.max(1,Math.ceil(n/100))
-pg=Math.max(0,Math.min(limit-1,pg))
-let a=[pointHead],i=0
-outer:for(const g of groups)for(const p of g.a){if(!match(p))continue;if(i++<pg*100)continue;a.push(point(g,p).map(esc));if(a.length>100)break outer}
-if(!n)a.push([only===2&&!limited()?'请先设置厚度限值':'没有符合条件的测点'])
-$('detail').innerHTML=table(a);$('detail').scrollTop=0;$('page').textContent=total(n)+' 点 · '+(pg+1)+' / '+limit;$('prev').disabled=!pg;$('next').disabled=pg>=limit-1}
+  const only=$('show').selectedIndex
+  if(readingPages?.groups!==groups||readingPages.only!==only||readingPages.query!==readingQuery)
+    readingPages=indexReadings(only)
+  const {matches,starts,n}=readingPages,limit=Math.max(1,starts.length)
+  pg=Math.max(0,Math.min(limit-1,pg))
+  const rows=[pointHead],size=Math.min(100,n-pg*100)
+  visibleReadings=[]
+  $('readingTrace').hidden=true
+  $('readingTrace').innerHTML=''
+  if(n){
+    const [first,offset]=starts[pg]
+    outer:for(let j=first;j<groups.length;j++){
+      const g=groups[j]
+      for(let k=j===first?offset:0;k<g.a.length;k++){
+        const p=g.a[k]
+        if(!matches(p))continue
+        const row=point(g,p).map(esc)
+        row[1]='<button class="trace-point" data-index="'+visibleReadings.length+'" title="查看相邻读数" aria-label="查看采样点 '+row[1]+' 的相邻读数">'+row[1]+'</button>'
+        row[5]='<span class="reading-state '+(p.invalid?'invalid':p.over?'over':p.bad?'bad':'')+'">'+row[5]+'</span>'
+        rows.push(row)
+        visibleReadings.push({g,k})
+        if(visibleReadings.length===size)break outer
+      }
+    }
+  }else rows.push([only===2&&!limited()?'请先设置厚度限值':'当前区间和筛选条件下没有匹配测点'])
+  $('detail').innerHTML=table(rows)
+  $('detail').scrollTop=0
+  $('page').textContent=(readingQuery?readingQuery.label+' '+readingQuery.number+' · ':'')+total(n)+' 点 · '+(pg+1)+' / '+limit
+  $('prev').disabled=!pg
+  $('next').disabled=pg>=limit-1
+  $('pageNumber').max=limit
+  $('pageNumber').value=pg+1
+  $('pageGo').disabled=limit===1
+}
+function traceReading(index){
+  const item=visibleReadings[index]
+  if(!item)return
+  const {g,k}=item
+  const rows=[['采样点','厚度（μm）','状态','起始行','甲原值','乙原值','无效原因']]
+  for(let i=Math.max(0,k-2);i<=Math.min(g.a.length-1,k+2);i++){
+    const cells=point(g,g.a[i]).map(esc)
+    rows.push([1,2,5,6,7,8,11].map(j=>i===k?'<mark>'+cells[j]+'</mark>':cells[j]))
+  }
+  const box=$('readingTrace')
+  box.innerHTML='<div class="row"><strong>采样点 '+esc(g.a[k].i)+' · 前后各至多 2 点</strong><button id="closeTrace">收起</button></div><small>'+
+    esc([g.b,g.file||'示例',point(g,g.a[k])[10]].join(' · '))+' · 当前分析区间内，含未通过明细筛选的读数</small><div class="scroll">'+table(rows)+'</div>'
+  box.hidden=false
+  const trigger=$('detail').querySelector('[data-index="'+index+'"]')
+  $('closeTrace').onclick=()=>{box.hidden=true;trigger?.focus()}
+  $('closeTrace').focus({preventScroll:true})
+  box.scrollIntoView({block:'nearest'})
+}
+$('detail').onclick=e=>{
+  const button=e.target.closest('.trace-point')
+  if(button)traceReading(Number(button.dataset.index))
+}
+$('readingSearch').onsubmit=e=>{
+  e.preventDefault()
+  const number=Number($('readingNumber').value)
+  if(!Number.isSafeInteger(number)||number<1){
+    $('readingError').textContent='请输入正整数'
+    return
+  }
+  const byRow=$('readingKey').selectedIndex===1
+  readingQuery={key:byRow?'row':'i',label:byRow?'起始行':'采样点',number}
+  $('readingError').textContent=''
+  pg=0
+  details()
+}
+$('clearReading').onclick=()=>{resetReadingSearch();details()}
+$('pageForm').onsubmit=e=>{
+  e.preventDefault()
+  const page=Number($('pageNumber').value)
+  if(Number.isInteger(page)&&page>=1&&page<=Number($('pageNumber').max)){pg=page-1;details()}
+}
 $('prev').onclick=()=>{pg--;details()};$('next').onclick=()=>{pg++;details()};$('show').onchange=()=>{pg=0;details()}
 const cv=$('plot'),ctx=cv.getContext('2d');let hover,drag
 function tab(m){mode=m;brush=null;drag=null;$('selection').hidden=true;$('guide').hidden=!!m;cv.style.cursor=m===2?'grab':'crosshair';document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('active',m===i));gridIndex=Math.max(0,Math.min(gridIndex,groups.length-1))

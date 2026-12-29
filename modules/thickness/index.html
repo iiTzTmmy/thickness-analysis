@@ -33,7 +33,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 .measurement-meter span{flex:1 1 220px;min-width:0}
 .measurement-meter progress{accent-color:#2465ef;max-width:100%}
 </style><link rel="stylesheet" href="../../module-theme.css"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
-<link rel="stylesheet" href="../../field.css?v=ui16"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button class=plain title="使用说明" onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
+<link rel="stylesheet" href="../../field.css?v=ui17"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button class=plain title="使用说明" onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
 <div class="jump" role="group" aria-label="测厚分区">
  <button data-go="dataStart">数据与图表</button>
  <button data-go="fieldLab">现场工具</button>
@@ -123,6 +123,15 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <label class="inline confirm-fixed"><input type=checkbox id=conclusionFixed>确认批内为同一固定位置、同工况的连续重复测量（非扫描）</label></div>
 <small id=conclusionStatus role=status></small><p id=result aria-live=polite></p></section></div>
 <section class=box id="evidence"><div class=row><h2>分批 3σ 判定与证据</h2><div class=grow></div><small>比较不受上方重复性显示参数影响</small><button id=copyEvidence>复制证据表</button></div><p class=muted>每一导入映射批次独立统计；未确认固定位置时，仅描述批内测点波动。相邻差仅在确认固定位置连续采样时计算，不跨无效、剔除或不连续序号。原始读数精度与取舍规则仍见数据质量和测量明细。</p><div id=conclusionEvidence class=scroll></div></section>
-<section class=box id="readings"><div class=row><h2>测量明细</h2><div class=grow></div><select id=show><option>全部测点</option><option>仅异常点</option><option>仅超限点</option><option>仅无效点</option><option>仅纳入统计</option></select><button id=prev>上一页</button><small id=page></small><button id=next>下一页</button></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=15"></script><script src="../../export.js?v=15"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=15"></script><script src="../../field-lab.js?v=15"></script><script src="../../section-nav.js?v=ui16"></script></html>
+<section class=box id="readings"><div class=row><h2>测量明细</h2><div class=grow></div><select id=show aria-label="测点状态"><option>全部测点</option><option>仅异常点</option><option>仅超限点</option><option>仅无效点</option><option>仅纳入统计</option></select></div>
+<form class="row" id="readingSearch" novalidate>
+<select id="readingKey" aria-label="定位方式"><option>采样点</option><option>源文件起始行</option></select>
+<input id="readingNumber" type="number" min="1" inputmode="numeric" placeholder="输入序号" aria-label="查询序号">
+<button class="primary">定位</button><button type="button" id="clearReading">清除定位</button>
+<small id="readingError" role="alert"></small></form>
+<small>在当前区间和状态内精确查找，点击采样点查看相邻读数。旧工程行号按非空行计，示例无源文件行号。仅筛选明细，不影响报告。</small>
+<form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
+<input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
+<div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=17"></script><script src="../../export.js?v=15"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=15"></script><script src="../../field-lab.js?v=15"></script><script src="../../section-nav.js?v=ui16"></script></html>
 
