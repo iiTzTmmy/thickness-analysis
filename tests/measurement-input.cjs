@@ -166,6 +166,40 @@ async function reliability(){
   assert.ok(S.capability([1,2,3],0,6,false).warning)
   console.log('PASS mixed probes, source rows, missing slots, project, filters, histogram, paired channels and capability')
 }
+async function physicalSlots(){
+  const {c,el}=page('repeatability')
+  const input='测点编号,厚度(mm)\n001,0.500\n\n002,-2147.48365\n003,0.502'
+  await c.load([file(input),file(input)])
+  const snapshot=c.project.snapshot()
+  const rows=snapshot.files[0].rows
+  assert.equal(rows.map(r=>r.line).join(','),'1,2,3,4,5')
+  assert.equal(rows.map(r=>r.cells[0]).join(','),'测点编号,001,,002,003')
+  assert.equal(rows[3].cells[1],'-2147.48365')
+  c.project.restore(c.project.validate(snapshot))
+  assert.deepEqual(c.project.snapshot().files,snapshot.files)
+  const compare=()=>{
+    el('pointMode').value='sequence'
+    el('pointMode').onchange()
+    el('pointConfirm').checked=true
+    el('pointConfirm').onchange()
+    el('pointCalc').onclick()
+  }
+  compare()
+  assert.match(el('pointStatus').textContent,/2 个完整共同测点/)
+  el('importMode').value='replace'
+  await c.load([file(input),file(input.replace('003,','004,'))])
+  compare()
+  assert.ok(el('pointOutput').hidden&&el('pointExport').disabled)
+  assert.match(el('pointStatus').textContent,/请按测点编号匹配/)
+  const a='测点编号,厚度(μm)\n001,500\n002,600\n003,700\n004,800\n005,900'
+  const b='测点编号,厚度(μm)\n001,501\n002,-2147\n003,701\n004,\n005,901'
+  await c.load([file(a),file(b)])
+  compare()
+  assert.match(el('pointReference').textContent,/3 \/ 5/)
+  assert.deepEqual(require('../modules/repeatability/same-point-core').compare(
+    [a,b].map(s=>R.analyze(R.setupRecord('scan',s),{device:true})),'sequence').matched.map(p=>p.key),['1','3','5'])
+  console.log('PASS physical blank rows, leading zeros, round-trip, blocked mismatched sequences and valid 1/3/5 intersection')
+}
 async function integration(){
   const r=page('repeatability'), t=page('thickness');
   await r.c.load([data]);
@@ -357,4 +391,4 @@ async function audit(){
   console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX, HTML, PDF inputs, PPTX text and limit boundaries')
 }
 
-(async()=>{await fieldChecks();await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await physicalSlots();await fieldChecks();await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
