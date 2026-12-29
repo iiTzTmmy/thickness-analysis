@@ -54,7 +54,7 @@ function page(module){
     return nodes.get(id);
   }
   const c=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},
-    ResizeObserver:class{observe(){}},confirm:()=>true,addEventListener(){},console,
+    devicePixelRatio:1,ResizeObserver:class{observe(){}},confirm:()=>true,addEventListener(){},console,
     setTimeout,clearTimeout,AbortController,TextDecoder,Blob,MeasurementImport:{bind:x=>c.load=x.onFiles}});
   c.window=c;
   const run=src=>vm.runInContext(src,c);
@@ -70,6 +70,60 @@ function page(module){
     run(fs.readFileSync('app.js','utf8').split('examples();new ResizeObserver')[0]);
   }
   return {el,c,run};
+}
+async function fieldChecks(){
+  for(const [name,unit] of [['Thickness-SUM(mm)','mm'],['Maximum [nm]','nm'],['Vacuum',''],['CH1 SUM',''],['CH1-Sum（微米）','μm'],['高度(μm) [mm]','']]){
+    assert.equal(I.unitFromHeader(name),unit,name)
+  }
+  const auto=R.setupRecord('file','Thickness-SUM(mm)\n0.050\n0.050')
+  assert.equal(R.analyze(auto,{device:true}).stats.mean,50)
+  const noHeader=R.setupRecord('file','49\n50\n51')
+  assert.equal(noHeader.header,-1)
+  assert.equal(R.analyze(noHeader,{device:true}).stats.mean,50)
+  assert.equal(R.setupRecord('file','1,49\n2,50').col,-1)
+  const t=page('thickness'),{el,run,c}=t
+  for(const [k,v] of Object.entries({sample:'A',sn:'A',channel:'CH1',batch:'全部批次',method:'对射测厚',
+    head0:'0',unit0:'μm',ch0:'CH1',b0:'B',formula0:'直接读取',code0:I.CODES['μm'].join(',')}))el(k).value=v
+  await c.read([file('49\n50\n51')])
+  assert.match(el('mapping').innerHTML,/id="head0" value="0"/)
+  c.loadFiles()
+  assert.equal(run('groups[0].t.m'),50)
+  assert.equal(run('raw[0].a[0].row'),1)
+  el('head0').value='1'
+  el('v0').selectedIndex=1
+  for(const [column,key] of [['样品','s0'],['通道','c0'],['批次','run0']]){
+    el(key).selectedIndex=1
+    await c.read([file(column+',厚度(μm)\nA,50\n,80\nB,52')])
+    c.loadFiles()
+    assert.ok(el('err').textContent.includes('第 3 行缺'+column),el('err').textContent)
+    assert.equal(run('raw.length'),1)
+    assert.equal(run('raw[0].a.length'),3)
+    el(key).selectedIndex=0
+  }
+  el('pid0').selectedIndex=1
+  el('err').textContent=''
+  el('b0').value='C'
+  el('unit0').value='mm'
+  el('code0').value=I.CODES.mm.join(',')
+  await c.read([file('点号,Thickness-SUM(mm)\n001,0.050\n003,0.052')])
+  assert.match(el('map0').innerHTML,/id="unit0"><option>μm<\/option><option selected>mm/)
+  c.loadFiles()
+  assert.equal(el('err').textContent,'')
+  assert.equal(run('groups[1].t.m'),51)
+  assert.equal(run('validateThicknessProject(thicknessProjectSnapshot()).raw[1].a[0].id'),'001')
+  run("config.low='50';config.high='51'")
+  for(const [first,second,unit,other,base,expected,over] of [
+    ['4.95','5','mm','mm',10,50,false],['4.949','5','mm','mm',10,51,false],
+    ['4.9500001','5000','mm','μm',10,49.9999,true],['4.9489999','5','mm','mm',10,51.0001,true],
+    ['4.95e0','5e6','mm','nm',10,50,false],['4950','5000','μm','μm',10000,50,false]
+  ]){
+    const v=c.readPair(first,second,1,base,unit,other,[],[]).v
+    assert.equal(v,expected)
+    assert.equal(run('outside('+v+')'),over)
+  }
+  assert.equal(c.readPair('1.025','0.975',2,0,'mm','mm',[],[]).v,50)
+  assert.equal(c.readPair('0.013','22',3,0.015,'mm','μm',[],[]).v,50)
+  console.log('PASS annotated units, numeric first row, missing group identifiers, IDs, inclusive decimal limits and real violations')
 }
 async function reliability(){
   const S=require('../signal-analysis.js')
@@ -87,6 +141,7 @@ async function reliability(){
   t.el('formula0').selectedIndex=2;t.el('v20').selectedIndex=2
   await t.c.read([file('距离甲_mm_1,距离乙(μm),说明\n1,500,"备注\n换行"\n\n1,501,a\n1,-2147483.648,b')])
   t.c.loadFiles()
+  assert.equal(t.el("err").textContent,"")
   assert.equal(t.run('groups[0].a[0].v'),500)
   assert.equal(t.run('groups[0].a[2].v'),499)
   assert.equal(t.run('groups[0].a[2].row'),5)
@@ -142,6 +197,7 @@ async function integration(){
   await t.c.read([data]);
   assert.match(t.el('map0').innerHTML,/2147.483647/);
   t.c.loadFiles();
+  assert.equal(t.el("err").textContent,"")
   assert.equal(t.run('groups[0].t.n'),2);
   assert.equal(t.run('groups[0].t.m'),501);
   assert.match(t.el('result').textContent,/数据质量提醒/);
@@ -150,4 +206,155 @@ async function integration(){
   assert.match(t.el('mapping').textContent,/已取消/);
   assert.equal(t.run('groups[0].t.m'),501);
 }
-(async()=>{await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
+async function audit(){
+  const t=page('thickness')
+  const {el,run,c}=t
+  for(const [k,v] of Object.entries({sample:'玻璃',sn:'玻璃',channel:'CH1',batch:'全部批次',method:'单探头测厚',
+   head0:'1',unit0:'μm',ch0:'CH1',b0:'T',formula0:'直接读取',code0:I.CODES['μm'].join(',')}))el(k).value=v
+  el('remove').checked=true
+  el('v0').selectedIndex=1
+  el('show').focus=el('show').scrollIntoView=()=>{}
+  run("config.high='51';config.low='49'")
+  await c.read([file('ID,厚度(μm)\n',Array.from({length:40},(_,i)=>i+',50').join('\n'),'\n40,51\n41,49\n42,500\n43,-2147483.648\n44,')])
+  c.loadFiles()
+  assert.equal(t.el("err").textContent,"")
+  assert.equal(run('counts.excludedOver'),1)
+  assert.equal(run('counts.over'),0)
+  assert.equal(run('counts.invalid'),2)
+  assert.equal(run('counts.included'),42)
+  assert.equal(el('excludedNotice').hidden,false)
+  assert.match(el('result').textContent,/另有 1 个剔除点原值越限/)
+  el('inspectExcluded').onclick()
+  assert.equal(run('readingPages.n'),1)
+  assert.equal(run('visibleReadings[0].g.a[visibleReadings[0].k].row'),44)
+  const project=c.project.snapshot()
+  c.project.restore(c.project.validate(project))
+  assert.equal(el('show').selectedIndex,5)
+  assert.match(el('detail').innerHTML,/越限待复核/)
+  // Inspect the blobs produced by the actual XLSX and HTML exporters.
+  c.TextEncoder=TextEncoder
+  let output
+  c.parent={saveWorkspaceFile(blob){output=blob}}
+  el('plot').toDataURL=()=> 'data:image/png;base64,'
+  run(fs.readFileSync('export.js','utf8'))
+  c.saveReport(true)
+  const book=await output.text()
+  assert.match(book,/厚度限值复核/)
+  assert.match(book,/原值越限待复核/)
+  c.saveReport(false)
+  assert.match(await output.text(),/另有 1 个剔除点原值越限/)
+  // Keep rendering separate from verification of PDF inputs and PPTX placeholder text.
+  c.Image=class{}
+  run("globalThis.downloadPdf=data=>{globalThis.pdfFields=data}")
+  c.saveReport('pdf')
+  assert.match(c.pdfFields.summary,/另有 1 个剔除点原值越限/)
+  assert.ok(c.pdfFields.settings.some(([k,v])=>k.includes('剔除点原值越限')&&v==='1 个'))
+  c.DecompressionStream=DecompressionStream
+  el('pptTemplate').files=[new Blob([fs.readFileSync('field-template.pptx')])]
+  el('sitePhoto').files=[]
+  el('plot').width=100;el('plot').height=50
+  c.document.createElement=()=>({
+    getContext:()=>({fillRect(){},drawImage(){}}),
+    toBlob:cb=>cb(new Blob(['test placeholder']))
+  })
+  run(fs.readFileSync('field-report.js','utf8'))
+  const slides=await c.FieldReport.generate()
+  assert.match(await slides.text(),/另有 1 个剔除点原值越限/)
+  const privatePath='PrivateFactory/folder/A.csv'
+  run("raw[0].file=raw[0].b='PrivateFactory/folder/A.csv';filters()")
+  el('operatorName').value='PrivateOperator'
+  el('layout').value='客户交付'
+  c.StudioTools={reportFields:()=>[['报告模板',el('layout').value],['测试人',el('operatorName').value]]}
+  for(const kind of [true,false,'pdf','pptx']){
+    if(kind!=='pptx')c.saveReport(kind)
+    const text=kind==='pdf'?JSON.stringify(c.pdfFields):kind==='pptx'?await (await c.FieldReport.generate()).text():await output.text()
+    assert.doesNotMatch(text,/PrivateFactory|PrivateOperator|A\.csv|甲原值|导入映射/,String(kind))
+    assert.match(text,/批次 1/)
+    assert.match(text,/剔除点原值越限/)
+  }
+  assert.equal(run('raw[0].file'),privatePath)
+  el('layout').value='内部复核'
+  c.saveReport(true)
+  const fullReview=await output.text()
+  for(const key of [privatePath,'PrivateOperator','甲原值','导入映射'])assert.ok(fullReview.includes(key),key)
+  delete c.StudioTools
+  el('layout').value='标准报告'
+  el('remove').checked=false
+  c.calc()
+  assert.equal(run('counts.over'),1)
+  assert.equal(run('counts.excludedOver'),0)
+  assert.equal(el('excludedNotice').hidden,true)
+  el('remove').checked=true
+  run("config.high='';calc()")
+  assert.equal(run('counts.excludedOver'),0)
+  run("config.high='51';applyInterval(1,40)")
+  assert.equal(run('counts.excludedOver'),0)
+  assert.doesNotMatch(el('result').textContent,/剔除点原值越限/)
+  // Load the review panel and exercise real project encode / decode and both ZIP modes.
+  c.document.createElement=()=>({children:[],append(x){this.children.push(x)},setAttribute(){}})
+  c.FieldCore={}
+  run("globalThis.StudioTools={meta:()=>({operatorName:'PrivateOperator'}),restoreMeta(){},refresh(){}}")
+  el('rvTools').children=[]
+  el('rvTools').append=function(x){this.children.push(x)}
+  el('rvTools').before=()=>{}
+  run(fs.readFileSync('review-core.js','utf8'))
+  run(fs.readFileSync('review.js','utf8'))
+  run(`
+    raw[0].file=raw[0].b='private/folder/A.csv'
+    raw.push({...raw[0],b:'B',file:'B.csv',a:raw[0].a.map(p=>({...p}))})
+    filters()
+  `)
+  el('rvA').value='1';el('rvB').value='0'
+  el('rvNom').value='50';el('rvTol').value='0.5'
+  el('rvBase').value='1000';el('rvHz').value='20000'
+  el('rvLag').value='-3';el('rvSync').checked=true
+  el('conclusionFixed').checked=true
+  el('conclusionLimit').value='1'
+  run('renderTestConclusion()')
+  const saved=run("JSON.stringify(TP.envelope('thickness',thicknessProjectSnapshot()))")
+  assert.doesNotMatch(saved,/rvLag|rvSync/)
+  el('rvBase').value='9'
+  c.savedPayload=saved
+  run("restoreThicknessProject(TP.decode(savedPayload,'thickness',validateThicknessProject))")
+  assert.equal(el('rvBase').value,'1000')
+  assert.equal(el('rvSync').checked,false)
+  assert.equal(el('rvLag').value,'0')
+  assert.equal(el('rvNom').value,'50')
+  assert.equal(el('rvA').value,'1')
+  assert.equal(el('rvB').value,'0')
+  assert.equal(el('conclusionFixed').checked,false)
+  assert.throws(()=>run("(()=>{const p=thicknessProjectSnapshot();p.review.reference=100;validateThicknessProject(p)})()"),/复核/)
+  assert.throws(()=>run("(()=>{const p=thicknessProjectSnapshot();p.review.params.rvBase='Infinity';validateThicknessProject(p)})()"),/复核/)
+  run("applyInterval(2,44)")
+  assert.equal(el('rvA').value,'1')
+  el('rvRange').selectedIndex=1
+  el('rvRange').onchange()
+  async function pack(){
+    output=null
+    await el('rvExport').onclick()
+    assert.ok(output,el('rvStatus').textContent)
+    return output.text()
+  }
+  const selected=await pack()
+  assert.match(selected,/采样点 2–44/)
+  assert.match(selected,/41 \/ 43/)
+  assert.match(selected,/剔除且越限/)
+  assert.match(selected,/3σ 上限结果/)
+  assert.doesNotMatch(selected,/private\/folder|PrivateOperator/)
+  el('rvFormat').selectedIndex=1
+  const internal=await pack()
+  assert.match(internal,/private\/folder/)
+  assert.match(internal,/PrivateOperator/)
+  el('rvRange').selectedIndex=0
+  const full=await pack()
+  assert.match(full,/43 \/ 45/)
+  assert.doesNotMatch(full,/主表复核/)
+  assert.equal(run('groups[0].t.n'),41)
+  run("(()=>{const p=thicknessProjectSnapshot();delete p.review;restoreThicknessProject(validateThicknessProject(p))})()")
+  assert.equal(el('rvBase').value,'')
+  assert.equal(el('rvMin').value,'30')
+  console.log('PASS review settings, legacy reset, malformed references, selected and full HTML ZIP reports')
+  console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX, HTML, PDF inputs, PPTX text and limit boundaries')
+}
+
+(async()=>{await fieldChecks();await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});

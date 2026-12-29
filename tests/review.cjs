@@ -60,17 +60,33 @@ async function lifecycle(){
  $('sample').value='S'
  vm.runInContext(fs.readFileSync('review.js','utf8'),scope)
  assert.equal($('rvTools').children.length,4)
- $('rvSpan').value='0';$('rvMin').value='3'
+ $('rvSpan').value='0';$('rvMin').value='3';$('rvHz').value='1000'
  await $('rvStable').click()
  assert.match($('rvStatus').textContent,/2–4/)
+ assert.match($('rvStatus').textContent,/0\.002 s/)
  $('rvSync').checked=true
  $('rvB').onchange()
  assert.equal($('rvStatus').textContent,'')
  assert.equal($('rvSync').checked,false)
  await $('rvOpposed').click()
  assert.match($('rvStatus').textContent,/同步/)
- let terminated=false
- scope.Worker=class{postMessage(){}terminate(){terminated=true}}
+ // The preview must keep ambiguity and calibration warnings visible.
+ const seq=points(Array.from({length:72},(_,i)=>i%3))
+ scope.raw[0].a=scope.groups[0].a=scope.groups[0].full=seq
+ scope.raw[1].a=seq.slice()
+ scope.total=String
+ scope.ReviewPlot=()=>()=>{}
+ $('rvMax').value='10'
+ await $('rvAlign').click()
+ assert.match($('rvStatus').textContent,/相近解/)
+ $('rvPreview').click()
+ assert.match($('rvStatus').textContent,/相近解/)
+ $('rvBase').value='50'
+ $('rvSync').checked=true
+ await $('rvOpposed').click()
+ assert.match($('rvStatus').textContent,/人工确认/)
+ let terminated=false,late
+ scope.Worker=class{postMessage(){late=this.onmessage}terminate(){terminated=true}}
  sample.a=million
  scope.groups[0].a=million
  const pending=$('rvStable').click()
@@ -80,6 +96,9 @@ async function lifecycle(){
  assert.equal($('rvStatus').textContent,'已取消')
  scope.Review.refresh()
  assert.equal($('rvStatus').textContent,'')
+ $('rvResult').innerHTML='新复核结果'
+ late({data:{value:[1,50]}})
+ assert.equal($('rvResult').innerHTML,'新复核结果')
  console.log('PASS panel selection, synchronization guard and worker cancellation')
 }
 lifecycle().catch(error=>{console.error(error);process.exitCode=1})

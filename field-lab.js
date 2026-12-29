@@ -128,8 +128,9 @@ globalThis.FieldLab=(()=>{
  })
  bind('calRun',()=>{
   const train=lines('calTrain',2),check=lines('calCheck',2,true),p=F.calibrate(train,check)
-  output('标定与验证',['用途','测量 μm','标准 μm','原偏差','修正值','修正偏差','测量范围'],p.rows,
-   '修正值 = '+decimals(p.slope)+' × 测量值 + ('+decimals(p.offset)+') μm。'+(check.length?'独立验证最大绝对偏差 '+decimals(check.reduce((m,[x,y])=>Math.max(m,Math.abs(p.slope*x+p.offset-y)),0))+' μm。':'未输入独立验证，不评价准确度。'))
+  const linear=p.indication?'示值对标准值做最小二乘拟合，拟合组最大绝对残差 '+decimals(p.maxResidual)+' μm（标准值 '+decimals(p.indication.min)+'–'+decimals(p.indication.max)+' μm）。':'三个不同标准值方可评估示值线性残差。'
+  output('标定与验证',['用途','测量 μm','标准 μm','原偏差','修正值','修正偏差','测量范围','示值拟合残差 μm'],p.rows,
+   '修正值 = '+decimals(p.slope)+' × 测量值 + ('+decimals(p.offset)+') μm。'+linear+(check.length?'独立验证最大绝对偏差 '+decimals(check.reduce((m,[x,y])=>Math.max(m,Math.abs(p.slope*x+p.offset-y)),0))+' μm。':'未输入独立验证，不评价准确度。'))
  })
  bind('tempRun',()=>{
   const rows=lines('tempRows',2)

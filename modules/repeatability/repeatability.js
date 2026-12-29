@@ -32,7 +32,7 @@ if(e.target.hasAttribute('data-select-batch')){
   if(e.target.checked)selected.add(r);else selected.delete(r);
   refreshBatchTools();return;
 }
-let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(reading){renderMaps();return}if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}if(files.reduce((sum,f)=>sum+f.rows.length-(f===r?n:f.header)-1,0)>Input.MAX_ROWS){status('调整表头后超过 100 万条记录');renderMaps();return}r.header=n;r.col=C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
+let el=e.target,i=Number(el.dataset.i),k=el.dataset.k,r=files[i];if(!r||!k)return;if(reading){renderMaps();return}if(k==='header'){let n=Number(el.value)-1;if(!Number.isInteger(n)||n< -1||n>=r.rows.length-1){status('表头记录号无效');renderMaps();return}if(files.reduce((sum,f)=>sum+f.rows.length-(f===r?n:f.header)-1,0)>Input.MAX_ROWS){status('调整表头后超过 100 万条记录');renderMaps();return}r.header=n;r.col=n<0&&C.columns(r).length===1?0:C.autoColumn(C.columns(r));r.point=C.columns(r).findIndex(C.idHeader)}else r[k]=k==='unit'?el.value:Number(el.value);
 if($('sync').checked&&k!=='header')syncMapping(i);renderMaps();calculate()});
 $('maps').addEventListener('click',e=>{let b=e.target.closest('[data-copy]');if(b){syncMapping(+b.dataset.copy);renderMaps();calculate()}});
 $('selectAllBatches').onchange=()=>{if(reading)return;selected=$('selectAllBatches').checked?new Set(files):new Set();refreshBatchTools()};
@@ -241,6 +241,7 @@ async function loadFiles(list){
     demo=false;
     text('source',files.length+' 个导入文件');
     status((append?'已追加 ':'已读取 ')+next.length+' / '+list.length+' 文件，新增 '+(count-startingCount).toLocaleString()+' 条，当前共 '+files.length+' 个文件'+(errors.length?'；失败 '+errors.length+' 个，请查看下方原因。':'，请核对列与单位。'));
+    text('projectStatus',count>RP.LARGE?'超过 20 万条，保存时将优先分块压缩。请保留原始 CSV。':'');
     renderMaps();calculate();
   }finally{$('readMeter').hidden=true;reading=false;refreshBatchTools();refreshPointControls()}
 }
