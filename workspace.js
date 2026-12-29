@@ -10,6 +10,7 @@
     return m;
   });
   const paths={
+    star:'M12 3l2.8 5.7 6.3.9-4.55 4.45 1.07 6.25L12 17.35 6.38 20.3l1.07-6.25L2.9 9.6l6.3-.9Z',
     dashboard:'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
     home:'M3 10 12 3l9 7v10H3zM9 20v-7h6v7',
     thickness:'M4 7h16M4 17h16M12 3v4m0 10v4M9 4l3 3 3-3m-6 16 3-3 3 3M5 11h14v2H5z',
@@ -24,15 +25,65 @@
   function navLink(id,name,ico,planned){const link=el('a','nav-item');link.href='#'+id;link.dataset.route=id;link.append(icon(ico),el('span','',name));if(planned)link.append(el('span','side-state','待接入'));return link}
   const nav=$('nav');nav.append(navLink('overview','工作台总览','home',false));
   for(const group of new Set(modules.map(m=>m.group))){nav.append(el('div','nav-group',group));for(const m of modules.filter(x=>x.group===group))nav.append(navLink(m.id,m.name,m.icon,m.status!=='ready'))}
-  $('totalModules').textContent=modules.length;$('liveModules').textContent=modules.filter(m=>m.status==='ready').length;$('plannedModules').textContent=modules.filter(m=>m.status!=='ready').length;
+  // Decorative wireframe surface, independent of all measurement data.
+  const mesh=$('mesh')
+  for(let row=0;row<=28;row++){
+    const path=document.createElementNS(mesh.namespaceURI,'path')
+    const coords=[]
+    for(let i=0;i<=120;i++){
+      const t=i/120,u=row/28
+      const x=12+331*t+77*u
+      const y=82+72*u-42*t+15*Math.sin(12*t+u*3)-50*Math.exp(-((t-.44-u*.22)**2)*84)+7*Math.sin(22*t-3*u)
+      coords.push((i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1))
+    }
+    path.setAttribute('d',coords.join(''));path.setAttribute('opacity',String(.33+row*.022))
+    mesh.append(path)
+  }
+  const pinKey='measurement-workspace:pinned'
+  let pinned=new Set()
+  try{
+    const saved=JSON.parse(localStorage.getItem(pinKey)||'[]')
+    if(Array.isArray(saved))pinned=new Set(saved.filter(id=>ids.has(id)))
+  }catch{}
   const quick=modules.find(m=>m.id==='thickness'&&m.status==='ready')||modules.find(m=>m.status==='ready');$('quickStart').hidden=!quick;if(quick){$('quickStart').textContent='开始'+quick.name;$('quickStart').onclick=()=>location.hash=quick.id}
   $('backOverview').onclick=()=>location.hash='overview';
   let filter='all';
-  const filters=[['all','全部模块'],['ready','已上线'],['planned','待接入'],...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];
+  const filters=[['all','全部模块'],['pinned','常用'],...(modules.some(m=>m.status!=='ready')?[['ready','已上线'],['planned','待接入']]:[]),...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];
   for(const [value,label] of filters){let b=el('button','filter',label);b.type='button';b.dataset.filter=value;b.setAttribute('aria-pressed',String(value===filter));b.onclick=()=>{filter=value;for(const x of $('filterBar').children)x.setAttribute('aria-pressed',String(x.dataset.filter===filter));renderCatalog()};$('filterBar').append(b)}
-  function card(m){let c=el('article','module-card '+m.status),meta=el('div','card-meta'),badge=el('div','module-icon '+m.tone);badge.append(icon(m.icon));meta.append(badge,el('span','status '+m.status,statusText(m)));let tags=el('div','tags');for(const tag of m.tags||[])tags.append(el('span','',tag));let action=el('div','card-action'),link=el('a','',m.status==='ready'?'进入分析 ›':'查看规划 ›');link.href='#'+m.id;link.setAttribute('aria-label',link.textContent.replace(' ›','')+'：'+m.name);action.append(el('span','',m.group),link);c.append(meta,el('h3','',m.name),el('p','',m.description),tags,action);return c}
+  const descriptions={
+    thickness:'分段测厚、核对公差与标定结果，导出测试报告。',
+    flatness:'拟合基准平面，在三维点云上定位高低偏差。',
+    step:'选取参考区和目标区，比较高度差与区内波动。',
+    repeatability:'匹配多批次相同测点，查看极差、标准差和趋势。',
+    roughness:'对比原始与滤波轮廓，计算 Ra、Rq 和 Rz。',
+    'data-dashboard':'查看、编辑多组 CSV，按坐标搜索和分组导出。'
+  }
+  function card(m){
+    const c=el('article','module-card '+m.status),meta=el('div','card-meta')
+    const badge=el('div','module-icon '+m.tone),pin=el('button','pin')
+    badge.append(icon(m.icon))
+    const chosen=pinned.has(m.id)
+    pin.type='button';pin.dataset.pin=m.id
+    pin.title=(chosen?'取消常用':'设为常用')+' · '+m.name
+    pin.setAttribute('aria-label',pin.title);pin.setAttribute('aria-pressed',String(chosen))
+    pin.append(icon('star'))
+    pin.onclick=()=>{
+      if(chosen)pinned.delete(m.id);else pinned.add(m.id)
+      try{localStorage.setItem(pinKey,JSON.stringify([...pinned]))}catch{}
+      renderCatalog()
+      const same=$('catalog').querySelector('[data-pin="'+m.id+'"]')
+      ;(same||$('filterBar').querySelector('[aria-pressed=true]')).focus({preventScroll:true})
+    }
+    meta.append(badge,el('h3','',m.name),pin)
+    const action=el('div','card-action'),link=el('a','',m.status==='ready'?'进入分析 →':'查看规划 →')
+    link.href='#'+m.id
+    link.setAttribute('aria-label',(m.status==='ready'?'进入分析：':'查看规划：')+m.name)
+    action.append(el('span','',m.group),link)
+    c.append(meta,el('p','',descriptions[m.id]||m.description),action)
+    return c
+  }
   const aliases={
-    thickness:'玻璃 对射 白光干涉 光谱共焦 厚度 测厚 区间 离群 限值',
+    thickness:'玻璃 对射 白光干涉 光谱共焦 厚度 测厚 区间 离群 限值 FFT 温漂 频谱 GRR GR&R 目录 文件夹 标定 PPT 配方 滤波 直方图 游标 Cpk',
     flatness:'平面拟合 点云 最小区域 平整度',
     step:'台阶 高差 高度差',
     repeatability:'标准差 极差 稳定性 重复测量',
@@ -43,14 +94,16 @@
     const terms=$('search').value.trim().toLowerCase().split(/\s+/)
     const list=modules.filter(m=>{
       const haystack=[m.id,m.name,m.group,m.description,aliases[m.id],...(m.tags||[])].join(' ').toLowerCase()
-      return (filter==='all'||m.status===filter||m.group===filter)&&terms.every(term=>haystack.includes(term))
+      return (filter==='all'||filter==='pinned'&&pinned.has(m.id)||m.status===filter||m.group===filter)&&terms.every(term=>haystack.includes(term))
     })
     const box=$('catalog')
+    list.sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id)))
+    $('moduleCount').textContent=list.length+' / '+modules.length
     box.replaceChildren(...list.map(card))
     if(!list.length){
       const reset=el('button','filter','清除筛选')
       reset.onclick=()=>{$('search').value='';$('filterBar').firstElementChild.click();$('search').focus()}
-      const empty=el('div','empty','没有匹配的模块。 ')
+      const empty=el('div','empty',filter==='pinned'&&!pinned.size?'点击模块右上角的星标，即可添加常用模块。 ':'没有匹配的模块。 ')
       empty.append(reset);box.append(empty)
     }
   }

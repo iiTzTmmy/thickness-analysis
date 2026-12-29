@@ -1,0 +1,39 @@
+// Keep the original panels and chart nodes mounted when jumping between sections.
+(()=>{
+ const header=document.querySelector('header')
+ const buttons=Array.from(header.querySelectorAll('[data-go]'))
+ const sections=buttons.map(b=>document.getElementById(b.dataset.go))
+ let scheduled=false
+ function update(){
+  scheduled=false
+  const line=header.getBoundingClientRect().bottom+18
+  let current=0
+  sections.forEach((s,i)=>{if(s.getBoundingClientRect().top<=line)current=i})
+  if(window.scrollY>0&&window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2)current=buttons.length-1
+  buttons.forEach((b,i)=>{
+   if(i===current)b.setAttribute('aria-current','location')
+   else b.removeAttribute('aria-current')
+  })
+ }
+ buttons.forEach((b,i)=>{
+  const target=sections[i]
+  b.setAttribute('aria-controls',target.id)
+  b.onclick=()=>{
+   if(target.tagName==='DETAILS')target.open=true
+   target.tabIndex=-1
+   target.focus({preventScroll:true})
+   target.scrollIntoView({block:'start'})
+   update()
+  }
+ })
+ function resize(){
+  document.documentElement.style.setProperty('--nav-offset',(header.offsetHeight+10)+'px')
+  update()
+ }
+ new ResizeObserver(resize).observe(header)
+ window.addEventListener('scroll',()=>{
+  if(!scheduled){scheduled=true;requestAnimationFrame(update)}
+ },{passive:true})
+ document.addEventListener('toggle',update,true)
+ resize()
+})()
