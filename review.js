@@ -6,19 +6,21 @@ globalThis.Review=(()=>{
  const main=()=>groups[+$('rvA').value]
  const ref=()=>raw[+$('rvB').value]
  const slice=g=>interval?g.a.slice(interval[0]-1,interval[1]):g.a
- let epoch=0
- function clear(){epoch++;out.replaceChildren();status.textContent=''}
+ let epoch=0,cancel=null
+ function clear(){epoch++;cancel?.();out.replaceChildren();status.textContent=''}
  function refresh(){
-  $("rvSync").checked=false;$("rvLag").value=0
+  $('rvSync').checked=false;$('rvLag').value='0'
   clear()
   $('rvScope').textContent=(demo?'示例 · ':'')+scopeLabel()
   $('rvA').innerHTML=groups.map((g,i)=>'<option value="'+i+'">'+esc(g.b)+'</option>').join('')
   $('rvB').innerHTML=raw.map((g,i)=>g.s===$('sample').value?'<option value="'+i+'">'+esc(g.c+' · '+g.b)+'</option>':'').join('')
   const other=raw.findIndex(g=>g.s===$('sample').value&&g.a!==main()?.full)
   if(other>=0)$('rvB').value=other
+  $('rvA').disabled=!groups.length
+  $('rvB').disabled=other<0
  }
  function pair(){
-  if(!ref()||ref().a===main().full)throw Error('请选择不同批次或通道')
+  if(!main()||!ref()||ref().a===main().full)throw Error('请选择不同批次或通道')
   return [main().a,slice(ref())]
  }
  function add(name,html,actions){
@@ -45,16 +47,25 @@ globalThis.Review=(()=>{
    status.textContent='漂移 '+fmt(d.drift)+' μm/min · 最长连续段频谱主峰 '+(peak?fmt(peak[0])+' Hz':'未检出')+' · '+d.events.length+' 处事件，最多显示前 100 处。主峰仅供排查。'
    grid([['类型','起点','终点','变化量 μm / 原因'],...d.events.slice(0,100)])
   },
-  rvStable(){
-   const best=R.stable(main().a,number('rvSpan'),number('rvMin'))
+  async rvStable(stamp){
+   const best=await compute('stable',[main().a],[number('rvSpan'),number('rvMin')])
+   if(stamp!==epoch)return
    if(!best)throw Error('没有满足极差与长度条件的连续有效区间')
    status.textContent='主批次最长候选 '+best.join('–')+'，共 '+(best[1]-best[0]+1)+' 点。按稳定性选段可能低估波动。'
    out.innerHTML='<button id="rvApply">将此区间应用到当前所选批次并重算</button>'
    $('rvApply').onclick=()=>applyInterval(...best)
   },
-  rvAlign(){
-   const d=R.align(...pair(),number('rvMax'))
+  async rvAlign(stamp){
+   const d=await compute('align',pair(),[number('rvMax')])
+   if(stamp!==epoch)return
    status.textContent='对照序号 = 主序号 + ('+d.lag+') · 相关系数 '+fmt(d.r)+' · '+d.n+' 对 · 抽样步长 '+d.step+' · 实际半径 '+d.max+'。'+(d.uncertain?'相关性弱、触及边界或多解，请人工核对。':'仅作候选，请核对采样间距与方向。')
+   out.innerHTML='<button id="rvPreview">按候选偏移预览曲线</button>'
+   $('rvPreview').onclick=()=>{
+    selectPanel(1)
+    $('rvSync').checked=false
+    $('rvLag').value=String(d.lag)
+    $('rvCompare').click()
+   }
   }
  })
  function comparePlot(a,b,lag){
@@ -63,8 +74,8 @@ globalThis.Review=(()=>{
   let start=0,size=a.length,drag=null
   const frac=e=>Math.max(0,Math.min(1,((e.clientX-cv.getBoundingClientRect().left)/cv.clientWidth*1000-98)/878))
   function render(){
-   let lo=Infinity,hi=-Infinity
-   for(let i=start;i<start+size;i++)for(const v of [a[i].v,b[i+lag]?.v])if(Number.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+   const left=R.envelope(a,start,size,878),right=R.envelope(b,start+lag,size,878)
+   let lo=Math.min(left.low,right.low),hi=Math.max(left.high,right.high)
    ctx.clearRect(0,0,1000,310);ctx.font='15px sans-serif'
    cursor.textContent='主序号 '+a[start].i+' – '+a[start+size-1].i+' · 蓝色为主批次，橙色为对照，单位 μm'
    if(!Number.isFinite(lo)){cursor.textContent+=' · 无有效值';return}
@@ -73,21 +84,22 @@ globalThis.Review=(()=>{
     ctx.fillStyle='#536782';ctx.fillText(fmt(hi-(hi-lo)*k/4),0,25+63*k)
     ctx.fillStyle='#dee6f0';ctx.fillRect(98,20+63*k,878,1)
    }
-   for(const [data,offset,color] of [[a,0,'#1865cc'],[b,lag,'#cc5500']]){
+   for(const [{bins},color] of [[left,'#1865cc'],[right,'#cc5500']]){
     ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath()
     let connected=false
-    for(let j=0;j<size;j++){
-     const v=data[start+j+offset]?.v
-     if(!Number.isFinite(v)){connected=false;continue}
-     const x=98+878*j/(size-1),y=20+252*(hi-v)/(hi-lo)
-     if(!connected)ctx.moveTo(x-.5,y)
-     ctx.lineTo(x,y);connected=true
+    for(let j=0;j<bins.length;j++){
+     const {min,max,gap}=bins[j]
+     if(!Number.isFinite(min)){connected=false;continue}
+     const x=98+878*j/(bins.length-1),y=20+252*(hi-max)/(hi-lo)
+     if(!connected||gap)ctx.moveTo(x-.5,y)
+     ctx.lineTo(x,y);ctx.lineTo(x,20+252*(hi-min)/(hi-lo));connected=!gap
     }
     ctx.stroke()
    }
    ctx.fillStyle='#536782';ctx.fillText(a[start].i,98,300);ctx.fillText(a[start+size-1].i,914,300)
   }
-  function move(s){start=Math.max(0,Math.min(a.length-size,Math.round(s)));render()}
+  let queued=false
+  function move(s){start=Math.max(0,Math.min(a.length-size,Math.round(s)));if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;render()})}}
   function zoom(f,k=.5){const old=size;size=Math.max(2,Math.min(a.length,Math.round(size*f)));move(start+(old-size)*k)}
   $('rvIn').onclick=()=>zoom(.5);$('rvOut').onclick=()=>zoom(2)
   $('rvReset').onclick=cv.ondblclick=()=>{size=a.length;move(0)}
@@ -125,7 +137,7 @@ globalThis.Review=(()=>{
    grid(rows)
   }
  })
- $('rvA').onchange=$('rvB').onchange=()=>{$('rvSync').checked=false;$('rvLag').value=0;clear()}
+ $('rvA').onchange=$('rvB').onchange=()=>{$('rvSync').checked=false;$('rvLag').value='0';clear()}
 
  add('传感器与玻璃专项',`
  <label>标准厚度 μm<input id="rvNom" type="number"></label>
@@ -216,6 +228,7 @@ globalThis.Review=(()=>{
  <button id="rvExport">打包 HTML 报告</button>
  <button id="rvSave">保存本机快照</button><button id="rvList">管理快照</button>`,{
   rvExport(){
+   if(!raw.length)throw Error('请先导入测量数据')
    const reports=R.batch(raw,{internal:$('rvFormat').selectedIndex===1,demo,meta:StudioTools.meta(),date:new Date().toLocaleString('zh-CN')})
    const blob=new Blob([zip(reports)],{type:'application/zip'})
    if(parent!==window&&parent.saveWorkspaceFile)parent.saveWorkspaceFile(blob,'测量摘要.zip')
@@ -237,6 +250,49 @@ globalThis.Review=(()=>{
   },
   rvList:listVersions
  })
+
+ function compute(task,series,args){
+  const fallback=()=>R[task](...series,...args)
+  if(typeof Worker==='undefined'||series[0].length<5000)return fallback()
+  let worker
+  try{worker=new Worker('../../review-worker.js?v=18')}catch{return fallback()}
+  status.textContent='后台分析中…'
+  out.innerHTML='<button id="rvCancel">取消分析</button>'
+  return new Promise((resolve,reject)=>{
+   const finish=()=>{worker.terminate();cancel=null;out.replaceChildren()}
+   cancel=()=>{finish();reject(Error('已取消'))}
+   $('rvCancel').onclick=()=>{clear();status.textContent='已取消'}
+   worker.onmessage=e=>{finish();if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value)}
+   worker.onerror=e=>{e.preventDefault();finish();reject(Error('后台分析加载失败，请刷新页面或检查离线资源'))}
+   try{
+    const arrays=series.map(records=>{
+     const values=new Float64Array(records.length)
+     for(let i=0;i<values.length;i++)values[i]=records[i].v
+     return values
+    })
+    worker.postMessage({task,arrays,args,origin:series[0][0].i},arrays.map(a=>a.buffer))
+   }catch(e){finish();reject(e)}
+  })
+ }
+ const menu=document.createElement('div')
+ menu.className='rv-menu'
+ menu.setAttribute('role','group')
+ menu.setAttribute('aria-label','选择复核工具')
+ const panels=Array.from(tools.children)
+ function selectPanel(index){
+  clear()
+  panels.forEach((panel,i)=>{
+   panel.hidden=i!==index
+   menu.children[i].setAttribute('aria-pressed',String(i===index))
+  })
+ }
+ for(const [i,label] of ['信号诊断','曲线与对射','专项测试','报告与版本'].entries()){
+  const button=document.createElement('button')
+  button.textContent=label;button.onclick=()=>selectPanel(i)
+  menu.append(button)
+ }
+ tools.before(menu)
+ selectPanel(0)
 
  refresh()
  return {refresh}

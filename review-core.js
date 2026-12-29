@@ -1,22 +1,23 @@
 (function(root){
 'use strict'
 const api={}
+const valueAt=(a,i)=>a instanceof Float64Array?a[i]:a[i]?.v
 // Monotone queues give the longest continuous window satisfying a peak-to-peak bound.
 api.stable=function(a,span,min){
  if(!Number.isFinite(span)||span<0||!Number.isInteger(min)||min<2)throw Error('请填写非负极差和至少 2 点的整数长度')
  const low=new Int32Array(a.length),high=new Int32Array(a.length)
  let l=0,h=0,u=0,v=0,start=0,best=null,len=min-1
  for(let i=0;i<a.length;i++){
-  if(!Number.isFinite(a[i].v)){l=h=u=v=0;start=i+1;continue}
-  while(u>l&&a[low[u-1]].v>=a[i].v)u--
-  while(v>h&&a[high[v-1]].v<=a[i].v)v--
+  if(!Number.isFinite(valueAt(a,i))){l=h=u=v=0;start=i+1;continue}
+  while(u>l&&valueAt(a,low[u-1])>=valueAt(a,i))u--
+  while(v>h&&valueAt(a,high[v-1])<=valueAt(a,i))v--
   low[u++]=i;high[v++]=i
-  while(a[high[h]].v-a[low[l]].v>span){
+  while(valueAt(a,high[h])-valueAt(a,low[l])>span){
    if(low[l]===start)l++
    if(high[h]===start)h++
    start++
   }
-  if(i-start+1>len){len=i-start+1;best=[a[start].i,a[i].i]}
+  if(i-start+1>len){len=i-start+1;best=[a[start].i??start+1,a[i].i??i+1]}
  }
  return best
 }
@@ -29,7 +30,7 @@ api.align=function(a,b,max){
  for(let lag=-max;lag<=max;lag++){
   let x=0,y=0,xx=0,yy=0,xy=0,n=0
   for(let i=0;i<size;i+=step){
-   const p=a[i].v,q=b[i+lag]?.v
+   const p=valueAt(a,i),q=valueAt(b,i+lag)
    if(!Number.isFinite(p)||!Number.isFinite(q))continue
    const dx=p-x,dy=q-y
    x+=dx/++n;y+=dy/n;xx+=dx*(p-x);yy+=dy*(q-y);xy+=dx*(q-y)
@@ -120,6 +121,25 @@ api.batch=function(raw,{internal,demo,meta,date}){
   <h2>复核提示</h2><p>共 ${sets.length} 组，排除无效读数 ${missing} 个，少于两个有效点的组数为 ${short}。${missing||short?'请检查信号、量程和原文件后复测。':'各组均有足够读数计算样本标准差。'}本摘要不作合格判定。</p></html>`
  }
  return files
+}
+
+// Retain extrema per pixel column and break the path across missing samples.
+api.envelope=function(data,start,size,width){
+ const bins=[],count=Math.min(width,size)
+ let low=Infinity,high=-Infinity
+ for(let k=0;k<count;k++){
+  const first=start+Math.floor(k*size/count),end=start+Math.floor((k+1)*size/count)
+  let min=Infinity,max=-Infinity,gap=false
+  for(let j=first;j<end;j++){
+   const v=data[j]?.v
+   if(!Number.isFinite(v)){gap=true;continue}
+   if(v<min)min=v
+   if(v>max)max=v
+  }
+  low=Math.min(min,low);high=Math.max(max,high)
+  bins.push({min,max,gap})
+ }
+ return {low,high,bins}
 }
 
 if(typeof module==='object')module.exports=api;else root.ReviewCore=api

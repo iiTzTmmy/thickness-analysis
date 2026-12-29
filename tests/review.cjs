@@ -27,3 +27,59 @@ const report=reports['sample-0001.html']
 assert.ok(report.includes('&lt;A&gt;')&&report.includes('模拟示例')&&report.includes('3 / 4'))
 assert.ok(!report.includes('private.csv')&&!report.includes('HIDDEN'))
 assert.ok(R.batch(raw,{internal:true,meta:{}})['sample-0001.html'].includes('private.csv'))
+const vm=require('node:vm'),fs=require('node:fs')
+let output
+const ctx=vm.createContext({Float64Array,importScripts(){},self:{postMessage(v){output=v}}})
+for(const file of ['review-core.js','review-worker.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx)
+ctx.self.onmessage({data:{task:'stable',origin:51,arrays:[Float64Array.of(NaN,9,9,9)],args:[0,2]}})
+assert.equal(String(output.value),'52,54')
+ctx.self.onmessage({data:{task:'align',arrays:[a,b].map(s=>Float64Array.from(s,p=>p.v)),args:[9]}})
+assert.equal(output.value.lag,3)
+const million=Array(1000000).fill({v:10})
+million[550001]={v:100}
+million[30000]={v:NaN}
+const env=R.envelope(million,0,million.length,878)
+assert.equal(env.bins.length,878)
+assert.equal(env.high,100)
+assert.ok(env.bins.some(b=>b.gap))
+assert.deepEqual(R.stable(Float64Array.from(million,p=>p.v),0,5),[30002,550001])
+console.log('PASS review calculations, worker indexing, reports and million-point envelope')
+
+// Exercise the panel lifecycle with the same script loaded by the thickness module.
+async function lifecycle(){
+ const elements=new Map()
+ function node(){
+  return {value:'',children:[],append(el){this.children.push(el)},before(){},setAttribute(){},
+   replaceChildren(){this.innerHTML='';this.children=[]},addEventListener(){},click(){return this.onclick()}}
+ }
+ function $(id){if(!elements.has(id))elements.set(id,node());return elements.get(id)}
+ const sample={s:'S',b:'1',c:'A',a:points([12,3,3,3,12])}
+ const scope=vm.createContext({$,document:{createElement:node},esc:String,table:JSON.stringify,
+  ReviewCore:R,FieldCore:require('../field-core'),scopeLabel:()=>'',demo:false,interval:null,
+  raw:[sample,{...sample,b:'2',a:points([10,4,4,4,10])}],groups:[{...sample,full:sample.a}]})
+ $('sample').value='S'
+ vm.runInContext(fs.readFileSync('review.js','utf8'),scope)
+ assert.equal($('rvTools').children.length,4)
+ $('rvSpan').value='0';$('rvMin').value='3'
+ await $('rvStable').click()
+ assert.match($('rvStatus').textContent,/2–4/)
+ $('rvSync').checked=true
+ $('rvB').onchange()
+ assert.equal($('rvStatus').textContent,'')
+ assert.equal($('rvSync').checked,false)
+ await $('rvOpposed').click()
+ assert.match($('rvStatus').textContent,/同步/)
+ let terminated=false
+ scope.Worker=class{postMessage(){}terminate(){terminated=true}}
+ sample.a=million
+ scope.groups[0].a=million
+ const pending=$('rvStable').click()
+ $('rvCancel').click()
+ await pending
+ assert.ok(terminated)
+ assert.equal($('rvStatus').textContent,'已取消')
+ scope.Review.refresh()
+ assert.equal($('rvStatus').textContent,'')
+ console.log('PASS panel selection, synchronization guard and worker cancellation')
+}
+lifecycle().catch(error=>{console.error(error);process.exitCode=1})

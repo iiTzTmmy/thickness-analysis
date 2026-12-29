@@ -10,3 +10,17 @@
 #rvPlot{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;margin:10px 0}
 #review input[type=checkbox]{width:18px}
 #rvCursor{font-variant-numeric:tabular-nums;color:#264d76}
+.rv-menu{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+#review .rv-menu button[aria-pressed=true]{color:white;background:#1758ba;border-color:#1758ba}
+#review fieldset[hidden]{display:none!important}
+#review button:focus-visible{outline:3px solid #2475dc;outline-offset:2px}
+#review .rv-controls label:has(input[type=checkbox]){display:flex;align-items:center;max-width:290px}
+#review p{overflow-wrap:anywhere}
+@media(max-width:650px){
+ .rv-menu{display:grid;grid-template-columns:1fr 1fr}
+ #review .rv-controls>*{flex:1 1 140px}
+ #review .rv-controls select,#review .rv-controls input[type=number]{width:100%}
+ #review button{min-height:42px;white-space:normal}
+ #review fieldset{padding:8px}
+ #rvPlot{min-height:180px}
+}
