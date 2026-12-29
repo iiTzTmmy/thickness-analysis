@@ -44,7 +44,10 @@ try{
   r.el('pointMode').value='sequence';r.el('pointLimit').value='.5';r.el('pointConfirm').checked=true;r.el('pointConfirm').dispatchEvent(new r.w.Event('change'));r.el('pointCalc').click();
   r.el('device').checked=true;r.el('series').value='1';
   const rs=r.el('stats').textContent,doc=await snapshot(r);
-  assert(doc.payload.files[0].rows[2].line===4&&doc.payload.files[0].rows[1].cells[0]==='001','重复性保留真实源行、测点前导零');
+  const records=doc.payload.files[0].rows;
+  assert(records.length===5&&records.map(r=>r.line).join(',')==='1,2,3,4,5','重复性保留全部物理行号');
+  assert(records[2].cells.every(v=>v==='')&&records[3].cells[1]==='-2147.48365','第 3 行空位和第 4 行设备码各自保位');
+  assert(records[1].cells[0]==='001'&&records[3].cells[0]==='002'&&records[4].cells[0]==='003','测点编号保留前导零');
   assert(doc.payload.settings.device&&doc.payload.view.pointMode==='sequence','重复性设置与匹配方式保存');
   const wrong=await restore(r,data);assert(wrong.includes('其他分析模块')&&r.el('stats').textContent===rs,'拒绝跨模块项目');
   assert((await restore(r,'not json')).includes('JSON')&&r.el('stats').textContent===rs,'拒绝损坏 JSON');
@@ -52,6 +55,8 @@ try{
   assert((await restore(r,doc)).includes('已恢复')&&r.el('source').textContent==='2 个导入文件'&&r.el('stats').textContent===rs,'重复性真实项目重新计算还原统计');
   assert(!r.el('pointConfirm').checked&&r.el('pointOutput').hidden&&r.el('pointMode').value==='sequence'&&Number(r.el('pointLimit').value)===.5,'恢复参数但强制重新确认同测点关系');
   assert(r.el('series').value==='1','恢复所选趋势批次');
+  const after=await snapshot(r);
+  assert(JSON.stringify(after.payload.files)===JSON.stringify(doc.payload.files),'恢复后重新保存的原始行、读数和列映射逐项一致');
   result.textContent='全部通过：'+pass+' 项';
 }catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
 })();
