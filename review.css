@@ -27,3 +27,26 @@
 
 #excludedNotice:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#fff5e6;border:1px solid #f5ce99;border-radius:10px;color:#823904;padding:10px 14px;font-size:14px}
 #excludedNotice button{color:#823904;border-color:#e5ae66;background:#fff}
+
+/* Keep plot actions reachable on a narrow workbench or phone. */
+#review .rv-tip{flex-basis:100%;color:#51647f}
+#review .rv-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#dde7f1;border:1px solid #dde7f1;border-radius:10px;overflow:hidden;margin:12px 0}
+#review .rv-metrics div{background:#f8fbff;padding:12px}
+#review .rv-metrics dt{font-size:13px;color:#475d77}
+#review .rv-metrics dd{margin:4px 0 0;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+#review .rv-toolbar,#review .rv-switch,#review .rv-toolbar label{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#review .rv-switch{margin-right:auto}
+#review .rv-switch [aria-pressed=true]{background:#195abc;color:#fff;border-color:#195abc}
+#review #rvIndex{width:105px}
+#review #rvLegend{margin:12px 0 4px;font-size:13px;color:#345172}
+#review .rv-plot{position:relative}
+#review #rvPlot{margin:0;height:clamp(220px,33vh,385px);touch-action:pan-y}
+#rvMarker{position:absolute;pointer-events:none;top:12px;bottom:26px;border-left:1px dashed #263957}
+#rvCursor{padding:9px 12px;margin:4px 0 10px;background:#f1f6fb;border-radius:7px;font-size:14px}
+@media(max-width:650px){
+ #review .rv-metrics{grid-template-columns:1fr 1fr}
+ #review .rv-metrics div{padding:8px}
+ #review .rv-metrics dd{font-size:16px}
+ #review .rv-switch{width:100%}
+ #review .rv-toolbar button{flex:auto}
+}

@@ -6,9 +6,19 @@ globalThis.Review=(()=>{
  const main=()=>groups[+$('rvA').value]
  const ref=()=>raw[+$('rvB').value]
  const slice=g=>interval?g.a.slice(interval[0]-1,interval[1]):g.a
- let epoch=0,cancel=null
- function clear(){epoch++;cancel?.();out.replaceChildren();status.textContent=''}
+ let epoch=0,cancel=null,disposePlot=null,candidate=null
+ function clear(){
+  epoch++
+  cancel?.();disposePlot?.();disposePlot=null
+  out.replaceChildren();status.textContent=''
+ }
+ function candidateText(d){
+  const flag=d.uncertain?d.warnings.join('、')+'，请人工核对。':'仍需核对采样间距与方向。'
+  return '候选偏移 '+(d.lag>0?'+':'')+d.lag+' 点（对照序号 = 主序号 + 偏移） · 零偏移相关系数 '+fmt(d.zero)+
+   ' → 候选 '+fmt(d.r)+' · '+d.n+' 对 · 半径 '+d.max+' 点。'+(d.step>1?'分层抽样初筛，候选按全分辨率复算。':'')+flag
+ }
  function refresh(){
+  candidate=null
   $('rvSync').checked=false;$('rvLag').value='0'
   clear()
   $('rvScope').textContent=(demo?'示例 · ':'')+scopeLabel()
@@ -34,7 +44,12 @@ globalThis.Review=(()=>{
   }
  }
  function grid(rows){out.innerHTML='<div class="scroll">'+table(rows.map(r=>r.map(esc)))+'</div>'}
- $('review').addEventListener('input',e=>{if(!out.contains(e.target))clear()})
+ $('review').addEventListener('input',e=>{
+  if(out.contains(e.target))return
+  if(['rvLag','rvMax'].includes(e.target.id))candidate=null
+  if(['rvBase','rvLag'].includes(e.target.id))$('rvSync').checked=false
+  clear()
+ })
  add('信号与区间',`
  <label>采样率 Hz<input id="rvHz" type="number" placeholder="实际频率"></label>
  <label>跳变阈值 μm<input id="rvJump" type="number" placeholder="需填写"></label><button id="rvDiag">诊断</button>
@@ -58,69 +73,38 @@ globalThis.Review=(()=>{
   async rvAlign(stamp){
    const d=await compute('align',pair(),[number('rvMax')])
    if(stamp!==epoch)return
-   status.textContent='对照序号 = 主序号 + ('+d.lag+') · 相关系数 '+fmt(d.r)+' · '+d.n+' 对 · 抽样步长 '+d.step+' · 实际半径 '+d.max+'。'+(d.uncertain?'相关性弱、触及边界或多解，请人工核对。':'仅作候选，请核对采样间距与方向。')
+   status.textContent=candidateText(d)
    out.innerHTML='<button id="rvPreview">按候选偏移预览曲线</button>'
    $('rvPreview').onclick=()=>{
     selectPanel(1)
+    candidate=d
     $('rvSync').checked=false
     $('rvLag').value=String(d.lag)
     $('rvCompare').click()
    }
   }
  })
- function comparePlot(a,b,lag){
-  out.innerHTML='<div class="rv-controls"><button id="rvIn">放大</button><button id="rvOut">缩小</button><button id="rvReset">复位</button><small>滚轮缩放 · 拖动平移 · 双击复位</small></div><canvas id="rvPlot" width="1000" height="310" aria-label="蓝色主曲线与橙色对照曲线"></canvas><div id="rvCursor"></div>'
-  const cv=$('rvPlot'),ctx=cv.getContext('2d'),cursor=$('rvCursor')
-  let start=0,size=a.length,drag=null
-  const frac=e=>Math.max(0,Math.min(1,((e.clientX-cv.getBoundingClientRect().left)/cv.clientWidth*1000-98)/878))
-  function render(){
-   const left=R.envelope(a,start,size,878),right=R.envelope(b,start+lag,size,878)
-   let lo=Math.min(left.low,right.low),hi=Math.max(left.high,right.high)
-   ctx.clearRect(0,0,1000,310);ctx.font='15px sans-serif'
-   cursor.textContent='主序号 '+a[start].i+' – '+a[start+size-1].i+' · 蓝色为主批次，橙色为对照，单位 μm'
-   if(!Number.isFinite(lo)){cursor.textContent+=' · 无有效值';return}
-   if(lo===hi){lo-=.5;hi+=.5}
-   for(let k=0;k<=4;k++){
-    ctx.fillStyle='#536782';ctx.fillText(fmt(hi-(hi-lo)*k/4),0,25+63*k)
-    ctx.fillStyle='#dee6f0';ctx.fillRect(98,20+63*k,878,1)
-   }
-   for(const [{bins},color] of [[left,'#1865cc'],[right,'#cc5500']]){
-    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath()
-    let connected=false
-    for(let j=0;j<bins.length;j++){
-     const {min,max,gap}=bins[j]
-     if(!Number.isFinite(min)){connected=false;continue}
-     const x=98+878*j/(bins.length-1),y=20+252*(hi-max)/(hi-lo)
-     if(!connected||gap)ctx.moveTo(x-.5,y)
-     ctx.lineTo(x,y);ctx.lineTo(x,20+252*(hi-min)/(hi-lo));connected=!gap
-    }
-    ctx.stroke()
-   }
-   ctx.fillStyle='#536782';ctx.fillText(a[start].i,98,300);ctx.fillText(a[start+size-1].i,914,300)
-  }
-  let queued=false
-  function move(s){start=Math.max(0,Math.min(a.length-size,Math.round(s)));if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;render()})}}
-  function zoom(f,k=.5){const old=size;size=Math.max(2,Math.min(a.length,Math.round(size*f)));move(start+(old-size)*k)}
-  $('rvIn').onclick=()=>zoom(.5);$('rvOut').onclick=()=>zoom(2)
-  $('rvReset').onclick=cv.ondblclick=()=>{size=a.length;move(0)}
-  cv.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.5:.65,frac(e))}
-  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[frac(e),start]}
-  cv.onpointerup=cv.onpointercancel=()=>{drag=null}
-  cv.onpointermove=e=>{
-   if(drag)move(drag[1]+(drag[0]-frac(e))*(size-1))
-   const i=start+Math.round(frac(e)*(size-1)),p=a[i],q=b[i+lag]
-   cursor.textContent='主 #'+p.i+'　'+fmt(p.v)+' μm　对照 #'+(q?.i??'—')+'　'+fmt(q?.v)+' μm　差值 '+fmt(p.v-q?.v)+' μm'
-  }
-  render()
+ function download(blob,name){
+  if(parent!==window&&parent.saveWorkspaceFile)return parent.saveWorkspaceFile(blob,name)
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(blob);a.download=name
+  document.body.append(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
  function paired(opposed){
   const [a,b]=pair(),lag=number('rvLag')
   if(opposed&&!$('rvSync').checked)throw Error('请先确认两路为同步距离且方向符合公式')
-  const d=R.paired(a,b,lag,opposed?number('rvBase'):undefined)
-  status.textContent=(opposed?'对射厚度（基准 − 主 − 对照）':'主 − 对照（仅预览）')+' · 均值 '+fmt(d.mean)+' μm · 样本标准差 '+fmt(d.sd)+' μm · 相关系数 '+fmt(d.r)+' · 有效配对 '+d.n+' / 主批次 '+a.length+' 点'
-  comparePlot(a,b,lag)
+  const d=R.comparison(a,b,lag,opposed?number('rvBase'):undefined)
+  const title=opposed?'对射厚度 · 基准 '+d.base+' μm − 主 − 对照':'差值 · 主 − 对照 · 仅预览'
+  const note=opposed?'已人工确认同步与计算方向，仅作复核。':
+    (candidate&&candidate.lag===lag?candidateText(candidate)+' ':'')+'偏移不代表同一测点，未用于主表统计。'
+  const summary=title+'　｜　有效配对 '+total(d.n)+' / '+total(a.length)+'　｜　重叠无效 '+total(d.invalid)+
+    '　｜　主路未匹配 '+total(d.missing)+'　｜　对照未匹配 '+total(d.extra)
+  status.textContent=summary+'。'+note
+  disposePlot=ReviewPlot({a,b,d,left:main(),right:ref(),scope:scopeLabel(),demo,note},out,download)
  }
  add('曲线对照与对射测厚',`
+ <small class="rv-tip">对照序号 = 主序号 + 偏移。对射计算仅限同一时刻的两路距离，基准输入 μm，偏移须为 0。</small>
  <label>对照序号偏移<input type="number" value="0" id="rvLag"></label><button id="rvCompare">叠加曲线</button>
  <label>基准距离 μm<input type="number" id="rvBase"></label>
  <label><input type="checkbox" id="rvSync">已确认两路同步，厚度 = 基准 − 主 − 对照</label>
@@ -130,14 +114,14 @@ globalThis.Review=(()=>{
    const g=main(),rows=[['批次','有效配对','平均差 μm','差值 SD μm','相关系数']]
    for(const other of groups)if(other!==g){
     try{const d=R.paired(g.a,other.a,0);rows.push([other.b,d.n,fmt(d.mean),fmt(d.sd),fmt(d.r)])}
-    catch{rows.push([other.b,'不足 2 对','—','—','—'])}
+    catch(e){rows.push([other.b,e.message,'—','—','—'])}
    }
    if(rows.length===1)throw Error('请先选择全部批次并导入至少两批数据')
    status.textContent='按原始序号计算主批次减其他批次，请确认对应同一测点。'
    grid(rows)
   }
  })
- $('rvA').onchange=$('rvB').onchange=()=>{$('rvSync').checked=false;$('rvLag').value='0';clear()}
+ $('rvA').onchange=$('rvB').onchange=()=>{candidate=null;$('rvSync').checked=false;$('rvLag').value='0';clear()}
 
  add('传感器与玻璃专项',`
  <label>标准厚度 μm<input id="rvNom" type="number"></label>
@@ -231,11 +215,7 @@ globalThis.Review=(()=>{
    if(!raw.length)throw Error('请先导入测量数据')
    const reports=R.batch(raw,{internal:$('rvFormat').selectedIndex===1,demo,meta:StudioTools.meta(),date:new Date().toLocaleString('zh-CN')})
    const blob=new Blob([zip(reports)],{type:'application/zip'})
-   if(parent!==window&&parent.saveWorkspaceFile)parent.saveWorkspaceFile(blob,'测量摘要.zip')
-   else{
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='测量摘要.zip';a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-   }
+   download(blob,'测量摘要.zip')
    status.textContent='已生成 '+Object.keys(reports).length+' 份全区间摘要，包含原始有限值，不应用选段或离群剔除。'
   },
   async rvSave(stamp){
@@ -259,11 +239,14 @@ globalThis.Review=(()=>{
   status.textContent='后台分析中…'
   out.innerHTML='<button id="rvCancel">取消分析</button>'
   return new Promise((resolve,reject)=>{
-   const finish=()=>{worker.terminate();cancel=null;out.replaceChildren()}
+   const finish=()=>{
+    worker.onmessage=worker.onerror=null
+    worker.terminate();cancel=null;out.replaceChildren()
+   }
    cancel=()=>{finish();reject(Error('已取消'))}
    $('rvCancel').onclick=()=>{clear();status.textContent='已取消'}
-   worker.onmessage=e=>{finish();if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value)}
-   worker.onerror=e=>{e.preventDefault();finish();reject(Error('后台分析加载失败，请刷新页面或检查离线资源'))}
+   worker.onmessage=e=>{if(!worker.onmessage)return;finish();if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value)}
+   worker.onerror=e=>{e.preventDefault();if(!worker.onerror)return;finish();reject(Error('后台分析加载失败，请刷新页面或检查离线资源'))}
    try{
     const arrays=series.map(records=>{
      const values=new Float64Array(records.length)

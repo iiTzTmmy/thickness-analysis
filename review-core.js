@@ -21,40 +21,125 @@ api.stable=function(a,span,min){
  }
  return best
 }
-// Compare A[i] to B[i+lag]. Missing pairs never collapse the sample axis.
+// Positions stay on the acquisition axis, including slots with invalid readings.
+// Both arrays are sliced at the same origin by the caller. Never compact before pairing.
+function checkAxis(a,b,limit=Infinity){
+ for(const data of [a,b]){
+  if(data instanceof Float64Array||!data.length)continue
+  const start=data[0].i
+  if(start===undefined)continue
+  for(let i=0;i<Math.min(limit,data.length);i++){
+   if(data[i].i!==start+i)throw Error('采样序号不连续，请检查原始记录并保留缺失位置')
+  }
+ }
+ if(a.length&&b.length&&a[0].i!==b[0].i)throw Error('起始序号不一致，请先核对分析区间')
+}
+function correlation(xx,yy,xy){
+ if(!(xx>0&&yy>0))return NaN
+ return Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy)))
+}
+// Stratify large scans rather than always sampling the same phase of a repeating signal.
+// Recheck shortlisted offsets at full resolution before recommending a preview.
 api.align=function(a,b,max){
  const size=Math.min(a.length,b.length)
  if(!Number.isInteger(max)||max<1||max>500||size<12)throw Error('需至少 12 点，搜索半径为 1–500 个整数点')
+ checkAxis(a,b)
  max=Math.min(max,Math.floor(size/3))
- const step=Math.ceil(size/4096),scores=[]
- for(let lag=-max;lag<=max;lag++){
+ const budget=4096,step=Math.ceil(size/budget)
+ const offsets=step===1?null:Int32Array.from({length:budget},(_,k)=>
+   Math.floor((k+(k*.61803398875)%1)*size/budget))
+ function score(lag,sample){
   let x=0,y=0,xx=0,yy=0,xy=0,n=0
-  for(let i=0;i<size;i+=step){
+  const count=sample?sample.length:Math.min(a.length,b.length-lag)
+  for(let k=0;k<count;k++){
+   const i=sample?sample[k]:k
    const p=valueAt(a,i),q=valueAt(b,i+lag)
    if(!Number.isFinite(p)||!Number.isFinite(q))continue
    const dx=p-x,dy=q-y
    x+=dx/++n;y+=dy/n;xx+=dx*(p-x);yy+=dy*(q-y);xy+=dx*(q-y)
   }
-  if(n>=Math.max(8,size/step*.6)&&xx>0&&yy>0)scores.push({lag,r:Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))),n})
+  const r=correlation(xx,yy,xy)
+  return n>=Math.max(8,(sample?sample.length:size)*.6)&&Number.isFinite(r)?{lag,r,n}:null
  }
- scores.sort((a,b)=>b.r-a.r)
+ const rank=(a,b)=>b.r-a.r||Math.abs(a.lag)-Math.abs(b.lag)
+ let scores=[]
+ for(let lag=-max;lag<=max;lag++){
+  const item=score(lag,offsets)
+  if(item)scores.push(item)
+ }
+ scores.sort(rank)
+ if(offsets&&scores.length){
+  const candidates=new Set([0,...scores.slice(0,5).map(s=>s.lag)])
+  const other=scores.find(s=>Math.abs(s.lag-scores[0].lag)>1)
+  if(other)candidates.add(other.lag)
+  scores=Array.from(candidates,lag=>score(lag,null)).filter(Boolean).sort(rank)
+ }
  const top=scores[0]
  if(!top)throw Error('有效配对不足或曲线为常量，无法估计偏移')
- return {...top,step,max,uncertain:top.r<.7||Math.abs(top.lag)===max||scores.some(s=>Math.abs(s.lag-top.lag)>1&&s.r>=top.r-.01)}
+ const alternate=scores.find(s=>Math.abs(s.lag-top.lag)>1)
+ const warnings=[]
+ if(top.r<.7)warnings.push('相关性偏弱')
+ if(Math.abs(top.lag)===max)warnings.push('最优值触及搜索边界')
+ if(alternate&&alternate.r>=top.r-.01)warnings.push('存在相近解（偏移 '+alternate.lag+' 点）')
+ return {...top,step,max,uncertain:!!warnings.length,warnings,zero:scores.find(s=>s.lag===0)?.r}
 }
-api.paired=function(a,b,lag,base){
+function compare(a,b,lag,base,values){
  if(!Number.isInteger(lag)||Math.abs(lag)>500)throw Error('偏移必须是 ±500 以内的整数')
  if(base!==undefined&&(!Number.isFinite(base)||lag!==0))throw Error('对射测厚需要有效基准和零偏移')
+ checkAxis(a,b,Math.min(a.length,b.length)+Math.abs(lag))
  let n=0,x=0,y=0,xx=0,yy=0,xy=0,m=0,q=0
- for(let i=0;i<a.length;i++){
-  const p=a[i].v,r=b[i+lag]?.v
+ let min=Infinity,max=-Infinity,minAt=-1,maxAt=-1,overlap=0
+ for(let i=Math.max(0,-lag);i<Math.min(a.length,b.length-lag);i++){
+  const j=i+lag
+  overlap++
+  const p=a[i].v,r=b[j].v
   if(!Number.isFinite(p)||!Number.isFinite(r))continue
   const dx=p-x,dy=r-y,t=base===undefined?p-r:base-p-r,d=t-m
+  if(!Number.isFinite(t))throw Error('配对结果超出数值范围，请检查基准和单位')
   x+=dx/++n;y+=dy/n;xx+=dx*(p-x);yy+=dy*(r-y);xy+=dx*(r-y)
   m+=d/n;q+=d*(t-m)
+  if(t<min){min=t;minAt=i}
+  if(t>max){max=t;maxAt=i}
+  if(values)values[i]=t
  }
  if(n<2)throw Error('有效配对不足 2 个')
- return {n,mean:m,sd:Math.sqrt(q/(n-1)),r:xx>0&&yy>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))):NaN}
+ const stats={n,mean:m,sd:Math.sqrt(q/(n-1)),r:correlation(xx,yy,xy)}
+ if(!values)return stats
+ return {...stats,values,lag,base,min,max,minAt,maxAt,invalid:overlap-n,missing:a.length-overlap,extra:b.length-overlap}
+}
+api.paired=(a,b,lag,base)=>compare(a,b,lag,base)
+api.comparison=(a,b,lag,base)=>compare(a,b,lag,base,new Float64Array(a.length).fill(NaN))
+
+// Rows follow the main axis. A missing partner stays visible, never joined to the next reading.
+api.pairState=function(p,q){
+ if(!q)return '对照无对应序号'
+ const errors=[]
+ if(!Number.isFinite(p.v))errors.push('主路'+(p.reason||'无效'))
+ if(!Number.isFinite(q.v))errors.push('对照'+(q.reason||'无效'))
+ return errors.join('、')||'有效'
+}
+api.pairFormula=d=>d.base===undefined?'主 − 对照':'基准 − 主 − 对照'
+api.lineType=g=>g.mapping?.physical?'物理行':g.mapping?'旧工程非空行':'无源行'
+api.pairCsv=function*({a,b,d,left,right,scope,demo,note}){
+ const cell=v=>{
+  if(v==null)return ''
+  if(typeof v==='number')return Number.isFinite(v)?String(v):''
+  let text=String(v??'')
+  if(/^\s*[=+@-]/u.test(text))text="'"+text
+  return '"'+text.replaceAll('"','""')+'"'
+ }
+ const row=fields=>fields.map(cell).join(',')+'\r\n'
+ let buffer='\ufeff'+row([demo?'模拟示例，非实测':'测量复核',scope,api.pairFormula(d),'基准 μm',d.base,'对照序号偏移',d.lag])
+ for(const [side,g] of [['主',left],['对照',right]])buffer+=row([side,g.s,g.c,g.b,g.file,api.lineType(g),g.mapping?.formula,g.mapping?.column,g.mapping?.second])
+ buffer+=row(['说明','当前区间原始有限值，含统计离群点。以主路为序号轴，空值不补齐。',note])
+ buffer+=row(['有效配对',d.n,'重叠无效',d.invalid,'主路未匹配',d.missing,'对照未匹配',d.extra])
+ buffer+=row(['均值 μm',d.mean,'样本 SD μm',d.sd,'最小 μm',d.min,'最大 μm',d.max,'相关系数',d.r])
+ buffer+=row(['主序号','主源行','主 μm','对照序号','对照源行','对照 μm',api.pairFormula(d)+' μm','配对状态'])
+ for(let i=0;i<a.length;i++){
+  const p=a[i],q=b[i+d.lag]
+  buffer+=row([p.i,p.row,p.v,q?.i,q?.row,q?.v,d.values[i],api.pairState(p,q)])
+  if((i+1)%4096===0||i===a.length-1){yield {text:buffer,done:i+1};buffer=''}
+ }
 }
 
 api.summary=function(a){
@@ -131,7 +216,7 @@ api.envelope=function(data,start,size,width){
   const first=start+Math.floor(k*size/count),end=start+Math.floor((k+1)*size/count)
   let min=Infinity,max=-Infinity,gap=false
   for(let j=first;j<end;j++){
-   const v=data[j]?.v
+   const v=valueAt(data,j)
    if(!Number.isFinite(v)){gap=true;continue}
    if(v<min)min=v
    if(v>max)max=v
