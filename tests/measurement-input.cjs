@@ -189,6 +189,23 @@ async function audit(){
   assert.match(book,/原值越限待复核/)
   c.saveReport(false)
   assert.match(await output.text(),/另有 1 个剔除点原值越限/)
+  // Keep rendering separate from verification of PDF inputs and PPTX placeholder text.
+  c.Image=class{}
+  run("globalThis.downloadPdf=data=>{globalThis.pdfFields=data}")
+  c.saveReport('pdf')
+  assert.match(c.pdfFields.summary,/另有 1 个剔除点原值越限/)
+  assert.ok(c.pdfFields.settings.some(([k,v])=>k.includes('剔除点原值越限')&&v==='1 个'))
+  c.DecompressionStream=DecompressionStream
+  el('pptTemplate').files=[new Blob([fs.readFileSync('field-template.pptx')])]
+  el('sitePhoto').files=[]
+  el('plot').width=100;el('plot').height=50
+  c.document.createElement=()=>({
+    getContext:()=>({fillRect(){},drawImage(){}}),
+    toBlob:cb=>cb(new Blob(['test placeholder']))
+  })
+  run(fs.readFileSync('field-report.js','utf8'))
+  const slides=await c.FieldReport.generate()
+  assert.match(await slides.text(),/另有 1 个剔除点原值越限/)
   el('remove').checked=false
   c.calc()
   assert.equal(run('counts.over'),1)
@@ -200,7 +217,71 @@ async function audit(){
   run("config.high='51';applyInterval(1,40)")
   assert.equal(run('counts.excludedOver'),0)
   assert.doesNotMatch(el('result').textContent,/剔除点原值越限/)
-  console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX / HTML, boundaries and controls')
+  // Load the review panel and exercise real project encode / decode and both ZIP modes.
+  c.document.createElement=()=>({children:[],append(x){this.children.push(x)},setAttribute(){}})
+  c.FieldCore={}
+  run("globalThis.StudioTools={meta:()=>({operatorName:'PrivateOperator'}),restoreMeta(){},refresh(){}}")
+  el('rvTools').children=[]
+  el('rvTools').append=function(x){this.children.push(x)}
+  el('rvTools').before=()=>{}
+  run(fs.readFileSync('review-core.js','utf8'))
+  run(fs.readFileSync('review.js','utf8'))
+  run(`
+    raw[0].file=raw[0].b='private/folder/A.csv'
+    raw.push({...raw[0],b:'B',file:'B.csv',a:raw[0].a.map(p=>({...p}))})
+    filters()
+  `)
+  el('rvA').value='1';el('rvB').value='0'
+  el('rvNom').value='50';el('rvTol').value='0.5'
+  el('rvBase').value='1000';el('rvHz').value='20000'
+  el('rvLag').value='-3';el('rvSync').checked=true
+  el('conclusionFixed').checked=true
+  el('conclusionLimit').value='1'
+  run('renderTestConclusion()')
+  const saved=run("JSON.stringify(TP.envelope('thickness',thicknessProjectSnapshot()))")
+  assert.doesNotMatch(saved,/rvLag|rvSync/)
+  el('rvBase').value='9'
+  c.savedPayload=saved
+  run("restoreThicknessProject(TP.decode(savedPayload,'thickness',validateThicknessProject))")
+  assert.equal(el('rvBase').value,'1000')
+  assert.equal(el('rvSync').checked,false)
+  assert.equal(el('rvLag').value,'0')
+  assert.equal(el('rvNom').value,'50')
+  assert.equal(el('rvA').value,'1')
+  assert.equal(el('rvB').value,'0')
+  assert.equal(el('conclusionFixed').checked,false)
+  assert.throws(()=>run("(()=>{const p=thicknessProjectSnapshot();p.review.reference=100;validateThicknessProject(p)})()"),/复核/)
+  assert.throws(()=>run("(()=>{const p=thicknessProjectSnapshot();p.review.params.rvBase='Infinity';validateThicknessProject(p)})()"),/复核/)
+  run("applyInterval(2,44)")
+  assert.equal(el('rvA').value,'1')
+  el('rvRange').selectedIndex=1
+  el('rvRange').onchange()
+  async function pack(){
+    output=null
+    await el('rvExport').onclick()
+    assert.ok(output,el('rvStatus').textContent)
+    return output.text()
+  }
+  const selected=await pack()
+  assert.match(selected,/采样点 2–44/)
+  assert.match(selected,/41 \/ 43/)
+  assert.match(selected,/剔除且越限/)
+  assert.match(selected,/3σ 上限结果/)
+  assert.doesNotMatch(selected,/private\/folder|PrivateOperator/)
+  el('rvFormat').selectedIndex=1
+  const internal=await pack()
+  assert.match(internal,/private\/folder/)
+  assert.match(internal,/PrivateOperator/)
+  el('rvRange').selectedIndex=0
+  const full=await pack()
+  assert.match(full,/43 \/ 45/)
+  assert.doesNotMatch(full,/主表复核/)
+  assert.equal(run('groups[0].t.n'),41)
+  run("(()=>{const p=thicknessProjectSnapshot();delete p.review;restoreThicknessProject(validateThicknessProject(p))})()")
+  assert.equal(el('rvBase').value,'')
+  assert.equal(el('rvMin').value,'30')
+  console.log('PASS review settings, legacy reset, malformed references, selected and full HTML ZIP reports')
+  console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX, HTML, PDF inputs, PPTX text and limit boundaries')
 }
 
 (async()=>{await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});

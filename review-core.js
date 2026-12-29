@@ -142,10 +142,10 @@ api.pairCsv=function*({a,b,d,left,right,scope,demo,note}){
  }
 }
 
-api.summary=function(a){
+api.summary=function(a,includedOnly=false){
  let n=0,mean=0,q=0,min=Infinity,max=-Infinity,first,last
  for(const p of a){
-  if(!Number.isFinite(p.v))continue
+  if((includedOnly&&!p.use)||!Number.isFinite(p.v))continue
   const d=p.v-mean;mean+=d/++n;q+=d*(p.v-mean)
   if(p.v<min){min=p.v;first=p.i}
   if(p.v>max){max=p.v;last=p.i}
@@ -165,7 +165,7 @@ api.glass=function(a){
  const index=(v,l,h)=>Math.min(2,Math.floor(3*(v-l)/(h-l)))
  const zones=Array.from({length:9},()=>[])
  for(const p of a)if(Number.isFinite(p.v))zones[3*index(p.y,top,bottom)+index(p.x,left,right)].push(p)
- return {s,zones:zones.map(api.summary),bounds:[left,right,top,bottom]}
+ return {s,zones:zones.map(z=>api.summary(z)),bounds:[left,right,top,bottom]}
 }
 api.reference=function(a,nom,tol){
  if(!Number.isFinite(nom)||nom<=0||!Number.isFinite(tol)||tol<0)throw Error('请填写正标准厚度和非负允许偏差')
@@ -175,35 +175,68 @@ api.reference=function(a,nom,tol){
  return {...s,error,relative:100*error/nom,inside:s.mean>=nom-tol&&s.mean<=nom+tol}
 }
 
-api.batch=function(raw,{internal,demo,meta,date}){
+// An optional v1 project extension. Never accept persisted sync approvals, offsets or computed results.
+api.defaults=Object.freeze({rvHz:'',rvJump:'',rvSpan:'',rvMin:'30',rvMax:'30',rvBase:'',rvNom:'',rvTol:'',rvSpeed:'',rvRate:''})
+api.settings=function(input,groups,raw){
+ const valid=(ok)=>{if(!ok)throw Error('测量复核参数或批次无效')}
+ valid(input&&typeof input==='object'&&!Array.isArray(input))
+ const {primary,reference,section,params}=input
+ valid(Number.isInteger(primary)&&groups[primary]&&Number.isInteger(section)&&section>=0&&section<=3)
+ valid(reference===null||(Number.isInteger(reference)&&raw[reference]?.s===groups[primary].s))
+ valid(params&&typeof params==='object'&&!Array.isArray(params))
+ const clean={...api.defaults}
+ for(const key of Object.keys(clean)){
+  const value=params[key]??clean[key]
+  valid(typeof value==='string'&&value.length<=80&&(value===''||/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)&&Number.isFinite(+value)))
+  clean[key]=value
+ }
+ return {primary,reference,section,params:clean}
+}
+
+// All-sample exports intentionally ignore stale per-point flags. A workbench export
+// instead uses exactly the batches, inclusion decisions and evidence in the main view.
+api.batch=function(raw,{internal,demo,meta,date,analysis=null}){
  const escape=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
- const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(8)):'—'
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(9)):'—'
  const samples=new Map(),files={}
  for(const g of raw){
   if(!samples.has(g.s))samples.set(g.s,[])
   samples.get(g.s).push(g)
  }
  if(samples.size>1000)throw Error('超过 1000 个样品，请分批导出')
+ const cells=(tag,list)=>'<tr>'+list.map(v=>'<'+tag+'>'+escape(v)+'</'+tag+'>').join('')+'</tr>'
+ const table=(labels,rows)=>'<div><table><thead>'+cells('th',labels)+'</thead><tbody>'+rows.map(r=>cells('td',r)).join('')+'</tbody></table></div>'
+ const policy=analysis?analysis.scope+' · '+analysis.policy+'。沿用主表纳入规则。':'全区间原始有限值，含统计离群点，未应用工作区选段及剔除规则。'
  let index=0
  for(const [name,sets] of samples){
-  let missing=0,short=0
-  const rows=sets.map(g=>{
-   const d=api.summary(g.a)
-   missing+=g.a.length-d.n
-   if(d.n<2)short++
-   const fields=[g.c,g.b,d.n+' / '+g.a.length,...[d.mean,d.sd,d.min,d.max,d.ttv].map(fmt)]
-   if(internal)fields.push(g.file||'—',d.first??'—',d.last??'—')
-   return '<tr>'+fields.map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>'
-  })
-  const labels=['通道','批次','有效 / 总数','均值','样本 SD','最小','最大','极差']
+  let missing=0,short=0,excluded=0
+  const labels=['通道','批次',analysis?'纳入 / 总数':'有效 / 总数','均值','样本 SD','最小','最大','极差']
   if(internal)labels.push('来源文件','最小点序号','最大点序号')
+  const evidence=[]
+  const rows=sets.map((g,i)=>{
+   const d=api.summary(g.a,!!analysis)
+   const batch=!internal&&(g.file&&g.file===g.b||/[\\/]|\.(csv|txt|tsv)(?:$|\s)/i.test(g.b))?'批次 '+(i+1):g.b
+   if(analysis){
+    const row=analysis.evidence[i]
+    if(d.n!==g.t.n||!row||row[0]!==g.b||row[1]!==d.n)throw Error('主表和证据不一致，请重新计算')
+    missing+=g.invalid;excluded+=g.filtered
+    evidence.push([batch,g.invalid,g.filtered,analysis.limited?g.over:'—',analysis.limited?g.excludedOver:'—',row[4],row[8]])
+   }else missing+=g.a.length-d.n
+   if(d.n<2)short++
+   const fields=[g.c,batch,d.n+' / '+g.a.length,...[d.mean,d.sd,d.min,d.max,analysis&&d.n===1?0:d.ttv].map(fmt)]
+   if(internal)fields.push(g.file||'—',d.first??'—',d.last??'—')
+   return fields
+  })
   const title=(demo?'【模拟示例】':'')+name+' · '+(internal?'工程复核':'测量摘要')
+  const note=analysis?'<h2>主表复核</h2><p>'+escape(analysis.criteria)+'</p>'+
+    table(['批次','无效','剔除','纳入超限','剔除且越限','批内 3σ','3σ 上限结果'],evidence)+
+    '<p>剔除且越限的读数仅作复查，不计入纳入点超限数。厚度限值和批内 3σ 上限独立，按未舍入值比较。</p>':''
+  const summary='共 '+sets.length+' 组，无效 '+missing+' 点，'+(analysis?'统计剔除 '+excluded+' 点，':'')+'不足两个有效点的组数为 '+short+'。'
   files['sample-'+String(++index).padStart(4,'0')+'.html']=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title>
   <style>body{font:16px/1.7 sans-serif;margin:5%;color:#183957}h1{border-bottom:3px solid #226ae2}table{border-collapse:collapse;width:100%}td,th{padding:8px;border:1px solid #d8e3ed}th{background:#edf6ff}div{overflow:auto}p{overflow-wrap:anywhere}</style>
   <h1>${escape(title)}</h1><p>${[date,meta.customer,meta.device,meta.sensor,internal?meta.operatorName:''].filter(Boolean).map(escape).join(' · ')}</p>
-  <p>全区间原始有限值，含统计离群点，未应用工作区选段及剔除规则。单位 μm，按通道和批次独立统计。</p>
-  <div><table><tr>${labels.map(v=>'<th>'+v+'</th>').join('')}</tr>${rows.join('')}</table></div>
-  <h2>复核提示</h2><p>共 ${sets.length} 组，排除无效读数 ${missing} 个，少于两个有效点的组数为 ${short}。${missing||short?'请检查信号、量程和原文件后复测。':'各组均有足够读数计算样本标准差。'}本摘要不作合格判定。</p></html>`
+  <p>${escape(policy)}单位 μm，按通道和批次独立统计。</p>${table(labels,rows)}${note}
+  <h2>复核提示</h2><p>${summary}${missing||short||excluded?'请核对信号、原文件和筛选规则。':'各组均有足够读数计算样本标准差。'}本摘要不作整体合格判定。</p></html>`
  }
  return files
 }

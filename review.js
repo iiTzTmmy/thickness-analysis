@@ -17,17 +17,54 @@ globalThis.Review=(()=>{
   return '候选偏移 '+(d.lag>0?'+':'')+d.lag+' 点（对照序号 = 主序号 + 偏移） · 零偏移相关系数 '+fmt(d.zero)+
    ' → 候选 '+fmt(d.r)+' · '+d.n+' 对 · 半径 '+d.max+' 点。'+(d.step>1?'分层抽样初筛，候选按全分辨率复算。':'')+flag
  }
+ // Only explicit numeric inputs and batch choices survive a restore. Sync declarations,
+ // selected lags and computed data must be reconfirmed for each new measurement.
+ let previousRaw=null,previousChannel='',previousSample='',previousNames=[],section=0
+ function defaults(){
+  for(const [id,value] of Object.entries(R.defaults))$(id).value=value
+  $('rvFormat').selectedIndex=0
+  $('rvRange').selectedIndex=0
+ }
+ function capture(){
+  const primary=+$('rvA').value
+  const reference=ref()&&ref().a!==main()?.full?+$('rvB').value:null
+  const params={}
+  for(const id of Object.keys(R.defaults))params[id]=$(id).value
+  return {primary,reference,section,params}
+ }
+ function restore(settings){
+  defaults()
+  if(settings){
+   $('rvA').value=String(settings.primary)
+   for(const [id,value] of Object.entries(settings.params))$(id).value=value
+  }
+  chooseReference(settings?.reference)
+  selectPanel(settings?.section??0)
+  reportPlan()
+ }
+ function chooseReference(index){
+  const valid=g=>g&&g.s===$('sample').value&&g.a!==main()?.full
+  const other=index!=null&&valid(raw[index])?index:raw.findIndex(valid)
+  if(other>=0)$('rvB').value=String(other)
+  $('rvB').disabled=other<0
+ }
  function refresh(){
   candidate=null
   $('rvSync').checked=false;$('rvLag').value='0'
   clear()
+  const sample=$('sample').value,channel=$('channel').value
+  const same=previousRaw===raw&&previousSample===sample&&previousChannel===channel
+  const name=same?previousNames[+$('rvA').value]:null
+  const refIndex=same?+$('rvB').value:null
+  if(!same)defaults()
   $('rvScope').textContent=(demo?'示例 · ':'')+scopeLabel()
   $('rvA').innerHTML=groups.map((g,i)=>'<option value="'+i+'">'+esc(g.b)+'</option>').join('')
-  $('rvB').innerHTML=raw.map((g,i)=>g.s===$('sample').value?'<option value="'+i+'">'+esc(g.c+' · '+g.b)+'</option>':'').join('')
-  const other=raw.findIndex(g=>g.s===$('sample').value&&g.a!==main()?.full)
-  if(other>=0)$('rvB').value=other
+  $('rvB').innerHTML=raw.map((g,i)=>g.s===sample?'<option value="'+i+'">'+esc(g.c+' · '+g.b)+'</option>':'').join('')
+  $('rvA').value=String(Math.max(0,groups.findIndex(g=>g.b===name)))
   $('rvA').disabled=!groups.length
-  $('rvB').disabled=other<0
+  chooseReference(refIndex)
+  previousRaw=raw;previousSample=sample;previousChannel=channel;previousNames=groups.map(g=>g.b)
+  reportPlan()
  }
  function pair(){
   if(!main()||!ref()||ref().a===main().full)throw Error('请选择不同批次或通道')
@@ -44,6 +81,9 @@ globalThis.Review=(()=>{
   }
  }
  function grid(rows){out.innerHTML='<div class="scroll">'+table(rows.map(r=>r.map(esc)))+'</div>'}
+ $('review').addEventListener('change',e=>{
+  if(Object.hasOwn(R.defaults,e.target.id)||['rvA','rvB'].includes(e.target.id))globalThis.StudioTools?.schedule()
+ })
  $('review').addEventListener('input',e=>{
   if(out.contains(e.target))return
   if(['rvLag','rvMax'].includes(e.target.id))candidate=null
@@ -121,7 +161,10 @@ globalThis.Review=(()=>{
    grid(rows)
   }
  })
- $('rvA').onchange=$('rvB').onchange=()=>{candidate=null;$('rvSync').checked=false;$('rvLag').value='0';clear()}
+ $('rvA').onchange=$('rvB').onchange=e=>{
+  if(e?.target===$('rvA'))chooseReference(+$('rvB').value)
+  candidate=null;$('rvSync').checked=false;$('rvLag').value='0';clear()
+ }
 
  add('传感器与玻璃专项',`
  <label>标准厚度 μm<input id="rvNom" type="number"></label>
@@ -208,15 +251,22 @@ globalThis.Review=(()=>{
   }
  }
  add('批量摘要与工程版本',`
- <label>导出所有样品 · 全区间<select id="rvFormat"><option>客户摘要</option><option>工程复核（含来源文件名）</option></select></label>
+ <label>统计范围<select id="rvRange"><option>全部样品 · 原始全区间</option><option>跟随主表 · 当前区间与筛选</option></select></label>
+ <label>报告类型<select id="rvFormat"><option>客户摘要</option><option>工程复核（含来源文件名）</option></select></label>
  <button id="rvExport">打包 HTML 报告</button>
- <button id="rvSave">保存本机快照</button><button id="rvList">管理快照</button>`,{
+ <button id="rvSave">保存本机快照</button><button id="rvList">管理快照</button><small class="rv-tip" id="rvPlan"></small>`,{
   rvExport(){
    if(!raw.length)throw Error('请先导入测量数据')
-   const reports=R.batch(raw,{internal:$('rvFormat').selectedIndex===1,demo,meta:StudioTools.meta(),date:new Date().toLocaleString('zh-CN')})
+   const analysis=$('rvRange').selectedIndex===1?{
+    scope:scopeLabel(),policy:config.rule+' × '+config.k+' · '+($('remove').checked?'剔除统计离群点':'保留统计离群点'),
+    limited:limited(),evidence:testConclusion.evidence,
+    criteria:'厚度限值 '+(limited()?(config.low||'不限')+' 至 '+(config.high||'不限')+' μm':'未设置')+
+     ' · 批内 3σ 上限 '+testConclusion.limit.text+' · '+(testConclusion.fixed?'已确认同一固定位置连续测量':'未确认固定位置，仅描述批内波动')
+   }:null
+   const reports=R.batch(analysis?groups:raw,{analysis,internal:$('rvFormat').selectedIndex===1,demo,meta:StudioTools.meta(),date:new Date().toLocaleString('zh-CN')})
    const blob=new Blob([zip(reports)],{type:'application/zip'})
-   download(blob,'测量摘要.zip')
-   status.textContent='已生成 '+Object.keys(reports).length+' 份全区间摘要，包含原始有限值，不应用选段或离群剔除。'
+   download(blob,analysis?'主表复核摘要.zip':'测量摘要.zip')
+   status.textContent='已生成 '+Object.keys(reports).length+' 份摘要。'+$('rvPlan').textContent
   },
   async rvSave(stamp){
    if(raw.reduce((n,g)=>n+g.a.length,0)>200000)throw Error('超过 20 万点，请使用保存项目文件')
@@ -231,6 +281,13 @@ globalThis.Review=(()=>{
   rvList:listVersions
  })
 
+ function reportPlan(){
+  const selected=$('rvRange').selectedIndex===1
+  const plan=selected?$('sample').value+' · '+$('channel').value+' · '+scopeLabel()+' · '+groups.length+' 批，使用主表统计和批内 3σ 证据。':
+   new Set(raw.map(g=>g.s)).size+' 个样品 · '+raw.length+' 批，使用所有原始有限读数，忽略选段和离群剔除。'
+  $('rvPlan').textContent=plan+($('rvFormat').selectedIndex===1?'工程版含文件名和测试人。':'客户版隐藏来源文件、路径式批次名和测试人。')
+ }
+ $('rvRange').onchange=$('rvFormat').onchange=reportPlan
  function compute(task,series,args){
   const fallback=()=>R[task](...series,...args)
   if(typeof Worker==='undefined'||series[0].length<5000)return fallback()
@@ -263,6 +320,7 @@ globalThis.Review=(()=>{
  menu.setAttribute('aria-label','选择复核工具')
  const panels=Array.from(tools.children)
  function selectPanel(index){
+  section=index
   clear()
   panels.forEach((panel,i)=>{
    panel.hidden=i!==index
@@ -278,5 +336,5 @@ globalThis.Review=(()=>{
  selectPanel(0)
 
  refresh()
- return {refresh}
+ return {refresh,capture,restore}
 })()

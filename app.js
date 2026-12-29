@@ -484,6 +484,7 @@ raw=demo?out:raw.concat(out);demo=false;files=[];$('modal').close();$('sample').
 const TP=typeof MeasurementProject==='undefined'?null:MeasurementProject;
 function thicknessProjectSnapshot(){
   return {
+    review:globalThis.Review?.capture(),
     template:globalThis.StudioTools?.meta()||{},demo,groups:raw.map(g=>({
       s:g.s,c:g.c,b:g.b,method:g.method,file:g.file??'',
       mapping:g.mapping?{unitB:g.mapping.unitB||g.mapping.unit,codesB:g.mapping.codesB??g.mapping.codes,physical:!!g.mapping.physical,column:g.mapping.column??'',second:g.mapping.second??'',unit:g.mapping.unit,formula:g.mapping.formula,base:Number.isFinite(g.mapping.base)?g.mapping.base:0,codes:g.mapping.codes}:null,
@@ -559,7 +560,8 @@ function validateThicknessProject(p){
     for(const k of ['customer','device','sensor','operatorName'])template[k]=string(m[k]??'',60,'报告字段')
     template.layout=enumeration(m.layout??'标准报告',['标准报告','客户交付','内部复核'],'报告模板')
   }
-  return {template,demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
+  const review=p.review===undefined?null:ReviewCore.settings(p.review,chosen,nextRaw)
+  return {review,template,demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
     view:{sample,channel,batch,interval:selection,mode:integer(view.mode,0,2,'图形类型'),gridIndex:integer(view.gridIndex,0,chosen.length-1,'图形批次'),angle:number(view.angle,'视角'),show:integer(view.show,0,5,'明细筛选')}};
 }
 function restoreThicknessProject(s){
@@ -573,6 +575,7 @@ function restoreThicknessProject(s){
   $('batch').innerHTML=options(['全部批次',...raw.filter(g=>g.s===v.sample&&g.c===v.channel).map(g=>g.b)]);$('batch').value=v.batch;
   interval=v.interval;mode=v.mode;gridIndex=v.gridIndex;angle=v.angle;$('show').selectedIndex=v.show;
   calc();
+  globalThis.Review?.restore(s.review)
 }
 TP?.bind({module:'thickness',saveButton:'projectSave',loadButton:'projectLoad',input:'projectInput',status:'projectStatus',
   snapshot:thicknessProjectSnapshot,validate:validateThicknessProject,restore:restoreThicknessProject,
