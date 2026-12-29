@@ -127,6 +127,44 @@ globalThis.Review=(()=>{
  })
  $('rvA').onchange=$('rvB').onchange=()=>{$('rvSync').checked=false;$('rvLag').value=0;clear()}
 
+ add('传感器与玻璃专项',`
+ <label>标准厚度 μm<input id="rvNom" type="number"></label>
+ <label>均值允许偏差 ±μm<input id="rvTol" type="number"></label>
+ <button id="rvGauge">标准试片验证</button><button id="rvNoise">静态噪声</button>
+ <button id="rvGlass">玻璃 TTV 与九区</button>
+ <label>速度 mm/s<input id="rvSpeed" type="number"></label>
+ <label>采样率 Hz<input id="rvRate" type="number"></label><button id="rvPitch">计算采样间距</button>`,{
+  rvGauge(){
+   const rows=[['批次','有效 / 总数','均值 μm','示值误差 μm','相对误差 %','均值偏差判定']]
+   const nom=number('rvNom'),tol=number('rvTol')
+   for(const g of groups){
+    if(!g.a.some(p=>Number.isFinite(p.v))){rows.push([g.b,'0 / '+g.a.length,'—','—','—','无数据']);continue}
+    const d=R.reference(g.a,nom,tol)
+    rows.push([g.b,d.n+' / '+g.a.length,fmt(d.mean),fmt(d.error),fmt(d.relative),d.inside?'范围内':'超出'])
+   }
+   status.textContent='参考 '+fmt(nom)+' ± '+fmt(tol)+' μm，仅核对各批均值，不代表单点合格或全量程精度。'
+   grid(rows)
+  },
+  rvNoise(){
+   const s=R.summary(main().a)
+   if(s.n<2)throw Error('有效点不足 2 个')
+   status.textContent='仅适用于固定测点静止采集。有效 '+s.n+' / '+main().a.length+'，未去趋势，含漂移。'
+   grid([['均值 μm','样本 SD μm','3σ μm','峰峰值 μm'],[s.mean,s.sd,3*s.sd,s.ttv].map(fmt)])
+  },
+  rvGlass(){
+   const {s,zones,bounds}=R.glass(main().a)
+   status.textContent='采样 TTV '+fmt(s.ttv)+' μm · 最薄 '+fmt(s.min)+' μm (#'+s.first+') · 最厚 '+fmt(s.max)+' μm (#'+s.last+') · 有效 '+s.n+' / '+main().a.length+'。仅代表已测区间。'
+   if(!zones){status.textContent+=' 需要完整且有跨度的 X、Y 坐标才能分区。';return}
+   status.textContent+=' 按有效点范围等分，X '+bounds.slice(0,2).map(fmt).join(' 至 ')+'，Y '+bounds.slice(2).map(fmt).join(' 至 ')+'，从小到大编号。'
+   grid([['X 区','Y 区','点数','平均 μm','与整体均值差 μm','区内 TTV μm'],...zones.map((z,i)=>[i%3+1,1+Math.floor(i/3),z.n,fmt(z.mean),fmt(z.mean-s.mean),fmt(z.ttv)])])
+  },
+  rvPitch(){
+   const speed=number('rvSpeed'),rate=number('rvRate')
+   if(!(speed>0&&rate>0))throw Error('请填写正速度和采样率')
+   status.textContent='匀速等时间采样间距 '+fmt(1000*speed/rate)+' μm · 每毫米约 '+fmt(rate/speed)+' 点'
+  }
+ })
+
  refresh()
  return {refresh}
 })()

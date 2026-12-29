@@ -56,5 +56,38 @@ api.paired=function(a,b,lag,base){
  return {n,mean:m,sd:Math.sqrt(q/(n-1)),r:xx>0&&yy>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))):NaN}
 }
 
+api.summary=function(a){
+ let n=0,mean=0,q=0,min=Infinity,max=-Infinity,first,last
+ for(const p of a){
+  if(!Number.isFinite(p.v))continue
+  const d=p.v-mean;mean+=d/++n;q+=d*(p.v-mean)
+  if(p.v<min){min=p.v;first=p.i}
+  if(p.v>max){max=p.v;last=p.i}
+ }
+ return {n,mean:n?mean:NaN,sd:n>1?Math.sqrt(q/(n-1)):NaN,min:n?min:NaN,max:n?max:NaN,ttv:n>=2?max-min:NaN,first,last}
+}
+api.glass=function(a){
+ const s=api.summary(a)
+ if(s.n<2)throw Error('至少需要两个有效厚度点')
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+ for(const p of a)if(Number.isFinite(p.v)){
+  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return {s,zones:null}
+  left=Math.min(left,p.x);right=Math.max(right,p.x)
+  top=Math.min(top,p.y);bottom=Math.max(bottom,p.y)
+ }
+ if(left===right||top===bottom)return {s,zones:null}
+ const index=(v,l,h)=>Math.min(2,Math.floor(3*(v-l)/(h-l)))
+ const zones=Array.from({length:9},()=>[])
+ for(const p of a)if(Number.isFinite(p.v))zones[3*index(p.y,top,bottom)+index(p.x,left,right)].push(p)
+ return {s,zones:zones.map(api.summary),bounds:[left,right,top,bottom]}
+}
+api.reference=function(a,nom,tol){
+ if(!Number.isFinite(nom)||nom<=0||!Number.isFinite(tol)||tol<0)throw Error('请填写正标准厚度和非负允许偏差')
+ const s=api.summary(a)
+ if(!s.n)throw Error('无有效读数')
+ const error=s.mean-nom
+ return {...s,error,relative:100*error/nom,inside:s.mean>=nom-tol&&s.mean<=nom+tol}
+}
+
 if(typeof module==='object')module.exports=api;else root.ReviewCore=api
 })(globalThis)
