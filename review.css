@@ -7,3 +7,6 @@
 #review select{width:225px}
 #rvStatus:not(:empty){padding:12px;background:#eef6ff;color:#153f71;border-left:3px solid #206ae5;margin:10px 0;overflow-wrap:anywhere}
 #rvResult{min-width:0;overflow-wrap:anywhere}
+#rvPlot{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;margin:10px 0}
+#review input[type=checkbox]{width:18px}
+#rvCursor{font-variant-numeric:tabular-nums;color:#264d76}
