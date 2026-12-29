@@ -18,6 +18,10 @@ if(excel===true&&all.length>50000)info.push(['明细分卷','第 '+(part+1)+' �
 if(excel==='pdf')return htmlReport(info,true)
 if(testConclusion)info.push(['独立批内 3σ 上限（μm）',testConclusion.limit.text],['固定位置重复测量',testConclusion.fixed?'已确认':'未确认']);
 if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
+if(limited())sheets.push(['厚度限值复核',[
+ ['批次','总点数','无效','统计剔除','纳入','纳入且超限','剔除且原值越限（仅复核）'],
+ ...groups.map(g=>[g.b,g.a.length,g.invalid,g.filtered,g.t.n,g.over,g.excludedOver])
+]])
 if(testConclusion)sheets.push(['批内3σ证据',[testConclusion.headers,...testConclusion.rawEvidence]]);
 sheets.push(['导入映射',[['批次','文件','列甲','列乙','甲单位','乙单位','换算方式','基准（甲单位）','甲设备错误码','乙设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.second?g.mapping.unitB||g.mapping.unit:'',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.mapping?.second?g.mapping.codesB??g.mapping.codes:'',g.invalid,g.filtered])]]);a=[pointHead];sheets.push(['测点明细',a])
 let offset=0
@@ -55,6 +59,7 @@ function htmlReport(info,direct=false){
   const body=rows.map(([batch,...values],i)=>`<tr><th scope="row"><i style="background:${col(i)}"></i>${esc(batch)}</th>${cells(values)}</tr>`).join('')
   const combined=groups.length>1?`<tr class="sum"><th scope="row">合并统计</th>${cells([used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]])}</tr>`:''
   const settings=[['分析区间',scopeLabel()],['重复性',config.rep],['动态重复性',config.dyn],['厚度限值（μm）',info[8][1]],['异常识别',info[6][1]],['异常点处理',info[7][1]],['无效点',total(invalid)+' 个（始终剔除）'],['统计离群剔除',total(all.filter(p=>p.bad&&!p.invalid&&!p.use).length)+' 个'],['显示已剔除离群点',$('showExcluded').checked?'是':'否']];
+  if(limited())settings.push(['纳入点超限',counts.over+' 个'],['剔除点原值越限（仅复核）',counts.excludedOver+' 个'])
   if(testConclusion)settings.push(['独立批内 3σ 上限（μm）',testConclusion.limit.text],['固定位置连续重复',testConclusion.fixed?'已确认':'未确认'])
   settings.push(...meta.fields)
   const hint=$('hint').textContent.replace(' · 拖动旋转','')

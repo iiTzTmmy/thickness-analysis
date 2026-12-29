@@ -255,7 +255,7 @@ globalThis.Review=(()=>{
   const fallback=()=>R[task](...series,...args)
   if(typeof Worker==='undefined'||series[0].length<5000)return fallback()
   let worker
-  try{worker=new Worker('../../review-worker.js?v=18')}catch{return fallback()}
+  try{worker=new Worker('../../review-worker.js?v=19')}catch{return fallback()}
   status.textContent='后台分析中…'
   out.innerHTML='<button id="rvCancel">取消分析</button>'
   return new Promise((resolve,reject)=>{

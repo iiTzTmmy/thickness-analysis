@@ -24,3 +24,6 @@
  #review fieldset{padding:8px}
  #rvPlot{min-height:180px}
 }
+
+#excludedNotice:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#fff5e6;border:1px solid #f5ce99;border-radius:10px;color:#823904;padding:10px 14px;font-size:14px}
+#excludedNotice button{color:#823904;border-color:#e5ae66;background:#fff}

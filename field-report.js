@@ -85,8 +85,8 @@ globalThis.FieldReport=(()=>{
   const t=testConclusion,rows=t.rows
   check(rows.length&&all.some(p=>p.use),'当前选区无有效数据')
   const photo=$('sitePhoto').files[0],custom=$('pptTemplate').files[0]
-  const x=stat(all.filter(p=>p.use).map(p=>p.v))
-  const over=all.filter(p=>p.over).length
+  const x=stat(all,usedValue)
+  const {over,excludedOver}=counts
   const fields={
    source:demo?'模拟示例，非实测':'导入数据',date:new Date().toLocaleDateString('zh-CN'),
    sample:clip($('sample').value,28),customer:clip($('customer').value,32),channel:clip($('channel').value,25),
@@ -98,7 +98,8 @@ globalThis.FieldReport=(()=>{
    batchnote:'共 '+rows.length+' 批'+(rows.length>8?'，仅展示前八批，完整明细请导出 Excel':'')+'。按未舍入 3σ 判定。批次名过长时缩略。',
    counts:'纳入 '+x.n+' / '+all.length+' 点，无效 '+all.filter(p=>p.invalid).length+'，剔除 '+all.filter(p=>!p.use&&!p.invalid).length+'。'+($('measurementWarning').hidden?'':'有质量提醒，请核对工作台。'),
    verdict:(t.fixed?'已声明固定位置。':'未确认固定位置，仅描述批内波动。')+'3σ 上限 '+t.limit.text+'。'+(t.limit.status==='set'?'限内 '+t.pass+' 批，超限 '+t.fail+' 批，不足 '+t.insufficient+' 批。':'不作判定。'),
-   outcome:(limited()?'纳入点中 '+over+' 点厚度超限。':'未设置厚度限值。')+'未纳入点不判定。批内离散度不代表绝对准确度，准确度需使用独立标准件验证。'
+   outcome:(limited()?'纳入点中 '+over+' 点厚度超限。':'未设置厚度限值。')+
+    (excludedOver?'另有 '+excludedOver+' 个剔除点原值越限，需复核。':'')+'未纳入点不判定。批内离散度不代表绝对准确度，准确度需使用独立标准件验证。'
   }
   for(let i=0;i<8;i++){
    const r=rows[i]

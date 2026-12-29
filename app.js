@@ -12,16 +12,64 @@ function refresh(){fill('sample',raw.map(g=>g.s));filters()}
 function filters(){$('conclusionFixed').checked=false;let a=raw.filter(g=>g.s===$('sample').value);fill('channel',a.map(g=>g.c));fill('batch',['全部批次',...a.filter(g=>g.c===$('channel').value).map(g=>g.b)]);interval=null;gridIndex=0;calc()}
 for(let id of ['sample','channel','batch'])$(id).onchange=filters
 $('remove').onchange=calc;$('showExcluded').onchange=()=>draw()
-function stat(a){let n=0,m=0,q=0,min=Infinity,max=-Infinity;for(let x of a){let d=x-m;m+=d/++n;q+=d*(x-m);min=Math.min(x,min);max=Math.max(x,max)}return {n,m:n?m:NaN,sd:n>1?Math.sqrt(q/(n-1)):NaN,min,max,r:n?max-min:NaN}}
+// Stream both passes in acquisition order. Only the quartile rule needs sorted values.
+function stat(a,select=x=>x){
+ let n=0,m=0,q=0,min=Infinity,max=-Infinity
+ for(const item of a){
+  const x=select(item)
+  if(!Number.isFinite(x))continue
+  const d=x-m
+  m+=d/++n;q+=d*(x-m)
+  min=Math.min(min,x);max=Math.max(max,x)
+ }
+ return {n,m:n?m:NaN,sd:n>1?Math.sqrt(q/(n-1)):NaN,min,max,r:n?max-min:NaN}
+}
 function rep(t,type=config.rep){return type.includes('极差')?t.r:parseInt(type)*t.sd}
-function analyze(g){let a=g.a.map(p=>p.v).filter(Number.isFinite),t=stat(a),l=t.m-config.k*t.sd,h=t.m+config.k*t.sd
-if(config.rule==='四分位距法'){a.sort((a,b)=>a-b);let q=a[Math.floor(a.length/4)],u=a[Math.floor(.75*a.length)];l=q-config.k*(u-q);h=u+config.k*(u-q)}
-for(let p of g.a){p.invalid=!Number.isFinite(p.v);p.bad=p.invalid||p.v<l||p.v>h;p.use=!p.invalid&&(!p.bad||!$('remove').checked);p.over=p.use&&outside(p.v)}
-g.t=stat(g.a.filter(p=>p.use).map(p=>p.v));g.bad=g.a.filter(p=>p.bad).length;g.invalid=g.a.filter(p=>p.invalid).length;g.filtered=g.a.filter(p=>p.bad&&!p.invalid&&!p.use).length;return g}
+const usedValue=p=>p.use?p.v:NaN
+const excludedBeyondLimit=p=>!p.use&&Number.isFinite(p.v)&&outside(p.v)
+function analyze(g){
+ let l,h
+ if(config.rule==='四分位距法'){
+  const a=[]
+  for(const p of g.a)if(Number.isFinite(p.v))a.push(p.v)
+  a.sort((a,b)=>a-b)
+  const q=a[Math.floor(a.length/4)],u=a[Math.floor(.75*a.length)]
+  l=q-config.k*(u-q);h=u+config.k*(u-q)
+ }else{
+  const t=stat(g.a,p=>p.v)
+  l=t.m-config.k*t.sd;h=t.m+config.k*t.sd
+ }
+ const remove=$('remove').checked
+ g.invalid=g.bad=g.filtered=g.over=g.excludedOver=0
+ for(const p of g.a){
+  p.invalid=!Number.isFinite(p.v)
+  p.bad=p.invalid||p.v<l||p.v>h
+  p.use=!p.invalid&&(!p.bad||!remove)
+  p.over=p.use&&outside(p.v)
+  if(p.bad)g.bad++
+  if(p.invalid)g.invalid++
+  else if(!p.use){
+   g.filtered++
+   if(outside(p.v))g.excludedOver++
+  }else if(p.over)g.over++
+ }
+ g.t=stat(g.a,usedValue)
+ return g
+}
+function qualityCounts(batches){
+ const counts={invalid:0,filtered:0,over:0,excludedOver:0,bad:0,included:0}
+ for(const g of batches){
+  counts.invalid+=g.invalid;counts.filtered+=g.filtered
+  counts.over+=g.over;counts.excludedOver+=g.excludedOver
+  counts.bad+=g.bad;counts.included+=g.t.n
+ }
+ return counts
+}
+let counts=qualityCounts([])
 const f=v=>Number.isFinite(v)?v.toFixed(3):'—',total=a=>a.toLocaleString('zh-CN')
 function table(rows){return '<table>'+rows.map((r,i)=>'<tr>'+r.map(c=>i?'<td>'+c+'</td>':'<th>'+c+'</th>').join('')+'</tr>').join('')+'</table>'}
 let headers=['测量批次','有效点数','平均值','标准差','最小值','最大值','重复性','异常点'],rows,pointHead=['测量批次','采样点','厚度（μm）','横坐标','纵坐标','状态','源文件起始行','甲原值','乙原值','来源文件','行号类型','无效原因']
-function point(g,p){return [g.b,p.i,p.invalid?'无效':p.v,p.x??'',p.y??'',(p.invalid?'无效':p.bad?p.use?'异常保留':'异常剔除':p.over?'':'正常')+(p.over?(p.bad?' · ':'')+'超限':''),p.row??'',p.original??'',p.original2??'',g.file||'示例',g.mapping?.physical?'物理行':g.mapping?'旧工程非空行':'—',p.reason||'']}
+function point(g,p){return [g.b,p.i,p.invalid?'无效':p.v,p.x??'',p.y??'',(p.invalid?'无效':p.bad?p.use?'异常保留':'异常剔除':p.over?'':'正常')+(p.over?(p.bad?' · ':'')+'超限':excludedBeyondLimit(p)?' · 原值越限待复核':''),p.row??'',p.original??'',p.original2??'',g.file||'示例',g.mapping?.physical?'物理行':g.mapping?'旧工程非空行':'—',p.reason||'']}
 let interval=null,maxPoints=0,brush=null
 const limited=()=>config.low!==''||config.high!==''
 const outside=v=>(config.low!==''&&v<+config.low)||(config.high!==''&&v>+config.high)
@@ -35,11 +83,14 @@ function applyInterval(first,last){
 }
 $('applyPt').onclick=()=>applyInterval(+$('fromPt').value,+$('toPt').value)
 $('resetPt').onclick=()=>{interval=null;calc()}
-$('inspect').onclick=()=>{
+function inspectReadings(index){
   if(!limited()){settings();return}
-  $('show').selectedIndex=2;resetReadingSearch();details()
+  $('show').selectedIndex=index
+  resetReadingSearch();details()
   $('show').scrollIntoView({block:'center'});$('show').focus({preventScroll:true})
 }
+$('inspect').onclick=()=>inspectReadings(2)
+$('inspectExcluded').onclick=()=>inspectReadings(5)
 function calc(){
   const chosen=raw.filter(g=>g.s===$('sample').value&&g.c===$('channel').value&&(!$('batch').selectedIndex||g.b===$('batch').value))
   maxPoints=chosen.reduce((n,g)=>Math.max(n,g.a.length),0)
@@ -49,16 +100,20 @@ function calc(){
   $('resetPt').disabled=!interval
   $('scope').textContent=interval?scopeLabel():'全部测点'
   groups=chosen.map(g=>analyze({...g,full:g.a,a:interval?g.a.slice(start-1,end):g.a}))
-all=groups.flatMap(g=>g.a);let a=all.filter(p=>p.use).map(p=>p.v),t=stat(a),bad=all.filter(p=>p.bad).length,means=groups.filter(g=>g.t.n).map(g=>g.t.m),dyn=means.length>1?rep(stat(means),config.dyn):NaN
+all=groups.flatMap(g=>g.a)
+counts=qualityCounts(groups)
+const t=stat(all,usedValue),{bad,invalid,filtered,over:o,excludedOver}=counts
+const means=groups.filter(g=>g.t.n).map(g=>g.t.m),dyn=means.length>1?rep(stat(means),config.dyn):NaN
 $('source').textContent=demo?'示例数据':raw.length+' 组数据'
 metrics=[['平均厚度',f(t.m),'avg','#2668f4'],['标准差',f(t.sd),'std','#09a68b'],['合并测点 '+config.rep,f(rep(t)),'rep','#8455e9'],['动态重复性',f(dyn),'wave','#178bce'],['极差',f(t.r),'range','#5669df'],['异常点',total(bad),'warn','#ef7b26']]
 $('stats').innerHTML=metrics.map(([n,v,k,c],i)=>'<article><div class="row muted"><span class=badge style="--c:'+c+';--bg:'+c+'15">'+icon(k)+'</span>'+n+'</div><div class=number>'+v+'<small>'+(i===5?'个':'μm')+'</small></div></article>').join('')
 rows=groups.map(g=>[g.b,g.t.n,...[g.t.m,g.t.sd,g.t.min,g.t.max,rep(g.t)].map(f),g.bad]);$('compare').innerHTML=table([headers,...rows.map((r,i)=>['<i style="background:'+col(i)+'"></i>'+esc(r[0]),...r.slice(1)]),...(groups.length>1?[['合并统计',t.n,...[t.m,t.sd,t.min,t.max,rep(t)].map(f),bad]]:[])])
-let o=all.filter(p=>p.over).length, invalid=all.filter(p=>p.invalid).length, filtered=all.filter(p=>p.bad&&!p.invalid&&!p.use).length
-$('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置厚度限值'
+$('inspect').textContent=limited()?'纳入点超限（'+total(o)+'）':'设置厚度限值'
 $('inspect').className=o?'warn':''
+$('excludedNotice').hidden=!excludedOver
+$('excludedSummary').textContent=excludedOver?'另有 '+total(excludedOver)+' 个被剔除的读数超出厚度限值，未计入合格性统计。请核对原始记录。':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
-$('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
+$('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　纳入点超限 '+total(o)+'　｜　剔除点越限 '+total(excludedOver):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
 renderTestConclusion();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh();globalThis.Review?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
@@ -67,8 +122,9 @@ let testConclusion=null
 function renderTestConclusion(){
   if(typeof ThicknessConclusion==='undefined')return
   const limit=$('conclusionLimit'), context=$('conclusionContext')
-  const included=all.filter(p=>p.use).length, over=all.filter(p=>p.over).length
+  const {included,over,excludedOver}=counts
   let thick=limited()?'厚度限值（'+(config.low||'不限')+' 至 '+(config.high||'不限')+' μm）：'+(included?over+' 个纳入点超限，限内比例 '+(100*(included-over)/included).toFixed(2)+'%；未纳入点不判定。':'无纳入点，不作限值判定。'):'未设置厚度限值，不判定厚度合格性。'
+  if(excludedOver)thick+=' 另有 '+excludedOver+' 个剔除点原值越限，需核对来源并评估是否复测。'
   testConclusion=ThicknessConclusion.build(groups,{sample:$('sample').value,channel:$('channel').value,scope:scopeLabel(),demo,fixed:$('conclusionFixed').checked,limit:limit.value,badInput:!!limit.validity?.badInput,context:context.value,thicknessText:thick})
   const notices=groups.flatMap(g=>{
     const m=g.mapping;
@@ -79,7 +135,7 @@ function renderTestConclusion(){
       custom:Input.CODES[m.unit].some(code=>!codes.includes(code))||!!m.second&&Input.CODES[m.unitB||m.unit].some(code=>!otherCodes.includes(code))});
   });
   if(groups.some(g=>g.mapping&&!g.mapping.physical))notices.unshift('旧工程仅保留记录顺序，不能还原已忽略的空行，请核对原文件')
-  const retained=all.filter(p=>p.bad&&p.use).length;
+  const retained=counts.bad-counts.invalid-counts.filtered;
   if(retained)notices.unshift('已保留 '+retained+' 个统计异常点，请复核原始值');
   const warning=Input.summary(notices);
   Input.display($('measurementWarning'),warning);
@@ -109,7 +165,7 @@ function resetReadingSearch(){
   pg=0
 }
 function indexReadings(only){
-  const match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use][only]
+  const match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use,excludedBeyondLimit][only]
   const query=readingQuery
   const matches=p=>(!query||p[query.key]===query.number)&&match(p)
   const starts=[]
@@ -147,13 +203,13 @@ function details(){
         if(!matches(p))continue
         const row=point(g,p).map(esc)
         row[1]='<button class="trace-point" data-index="'+visibleReadings.length+'" title="查看相邻读数" aria-label="查看采样点 '+row[1]+' 的相邻读数">'+row[1]+'</button>'
-        row[5]='<span class="reading-state '+(p.invalid?'invalid':p.over?'over':p.bad?'bad':'')+'">'+row[5]+'</span>'
+        row[5]='<span class="reading-state '+(p.invalid?'invalid':p.over||excludedBeyondLimit(p)?'over':p.bad?'bad':'')+'">'+row[5]+'</span>'
         rows.push(row)
         visibleReadings.push({g,k})
         if(visibleReadings.length===size)break outer
       }
     }
-  }else rows.push([only===2&&!limited()?'请先设置厚度限值':'当前区间和筛选条件下没有匹配测点'])
+  }else rows.push([(only===2||only===5)&&!limited()?'请先设置厚度限值':'当前区间和筛选条件下没有匹配测点'])
   $('detail').innerHTML=table(rows)
   $('detail').scrollTop=0
   $('page').textContent=(readingQuery?readingQuery.label+' '+readingQuery.number+' · ':'')+total(n)+' 点 · '+(pg+1)+' / '+limit
@@ -213,7 +269,7 @@ draw()}
 function draw(exportScale=0){let W=cv.clientWidth,H=cv.clientHeight,d=typeof exportScale==='number'&&exportScale>0?exportScale:devicePixelRatio||1;if(W<100||H<100)return;cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='13px Microsoft YaHei, sans-serif';ctx.fillStyle='#60738e';hover=null;$('tip').hidden=true
 let g=groups[gridIndex],L=78,R=W-18,T=30,B=H-32
 function line(x,y,X,Y,c='#e3eaf3'){ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke()}
-if(!mode){let showExcluded=$('showExcluded').checked;$('hint').textContent='横轴为原始采样点序号 · '+(showExcluded?'显示已剔除离群点':'仅按纳入统计的值缩放');let t=stat(all.filter(p=>showExcluded?!p.invalid:p.use).map(p=>p.v)),n=groups.reduce((m,g)=>Math.max(m,g.a.length),2);if(!t.n){ctx.fillText('没有可绘制的有效测点',10,60);return}
+if(!mode){let showExcluded=$('showExcluded').checked;$('hint').textContent='横轴为原始采样点序号 · '+(showExcluded?'显示已剔除离群点':'仅按纳入统计的值缩放');let t=stat(all,showExcluded?p=>p.v:usedValue),n=groups.reduce((m,g)=>Math.max(m,g.a.length),2);if(!t.n){ctx.fillText('没有可绘制的有效测点',10,60);return}
 let step=Math.max(.00001,t.r/6),base=10**Math.floor(Math.log10(step));step=base*[1,2,2.5,5,10].find(k=>k>=step/base)
 let lo=Math.floor(t.min/step)*step,hi=Math.ceil(t.max/step)*step;if(hi-lo<step){hi+=step;lo-=step}
 let X=i=>L+i*(R-L)/(n-1),Y=v=>B-(v-lo)*(B-T)/(hi-lo)
@@ -249,7 +305,7 @@ for(let i=0;i<g.a.length;){
 }
 ctx.stroke()
 g.a.forEach((p,i)=>{if(!p.bad||p.invalid||(!showExcluded&&!p.use))return;ctx.fillStyle='#ff812b';ctx.beginPath();ctx.arc(X(i),Y(p.v),5,0,7);ctx.fill();ctx.strokeStyle='white';ctx.stroke()})})
-hover=(x,y)=>{let i=Math.round((x-L)/(R-L)*(n-1));if(i<0||i>=n)return '';return '采样点 '+(i+origin)+groups.map(g=>{let p=g.a[i];return p?'\n'+g.b+'　'+(p.invalid?'无效（原值 '+(p.original??'—')+'）':f(p.v)+(p.bad?(p.use?' μm（异常保留）':' μm（已剔除）') :' μm')+(p.over?'（超限）':'')):''}).join('')};return}
+hover=(x,y)=>{let i=Math.round((x-L)/(R-L)*(n-1));if(i<0||i>=n)return '';return '采样点 '+(i+origin)+groups.map(g=>{let p=g.a[i];return p?'\n'+g.b+'　'+(p.invalid?'无效（原值 '+(p.original??'—')+'）':f(p.v)+(p.bad?(p.use?' μm（异常保留）':' μm（已剔除）') :' μm')+(p.over?'（超限）':excludedBeyondLimit(p)?'（原值越限待复核）':'')):''}).join('')};return}
 if(!g){ctx.fillText('没有当前批次',10,60);return}let xy=g.full.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),axis=k=>[...new Set(g.full.map(p=>p[k]))].sort((a,b)=>a-b),xs=xy?axis('x'):[],ys=xy?axis('y'):[],nx=xy?xs.length:Math.min(config.width,g.full.length),ny=xy?ys.length:Math.ceil(g.full.length/nx)
 $('hint').textContent=(xy?'按坐标排序，等距显示':'按采样顺序重排，仅示意')+' · '+nx+' 列 × '+ny+' 行'+(mode===2?' · 拖动旋转':'')
 let t=g.t;$('scale').innerHTML='';if(!t.n||nx*ny>5000000){ctx.fillText(!t.n?'没有有效数据':'坐标过于稀疏，请取消坐标映射',10,60);return}
@@ -504,7 +560,7 @@ function validateThicknessProject(p){
     template.layout=enumeration(m.layout??'标准报告',['标准报告','客户交付','内部复核'],'报告模板')
   }
   return {template,demo:isDemo,raw:nextRaw,config:nextConfig,remove,showExcluded,conclusion,
-    view:{sample,channel,batch,interval:selection,mode:integer(view.mode,0,2,'图形类型'),gridIndex:integer(view.gridIndex,0,chosen.length-1,'图形批次'),angle:number(view.angle,'视角'),show:integer(view.show,0,4,'明细筛选')}};
+    view:{sample,channel,batch,interval:selection,mode:integer(view.mode,0,2,'图形类型'),gridIndex:integer(view.gridIndex,0,chosen.length-1,'图形批次'),angle:number(view.angle,'视角'),show:integer(view.show,0,5,'明细筛选')}};
 }
 function restoreThicknessProject(s){
   globalThis.StudioTools?.restoreMeta(s.template)

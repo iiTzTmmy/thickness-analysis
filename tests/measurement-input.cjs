@@ -54,7 +54,7 @@ function page(module){
     return nodes.get(id);
   }
   const c=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},
-    ResizeObserver:class{observe(){}},confirm:()=>true,addEventListener(){},console,
+    devicePixelRatio:1,ResizeObserver:class{observe(){}},confirm:()=>true,addEventListener(){},console,
     setTimeout,clearTimeout,AbortController,TextDecoder,Blob,MeasurementImport:{bind:x=>c.load=x.onFiles}});
   c.window=c;
   const run=src=>vm.runInContext(src,c);
@@ -87,6 +87,7 @@ async function reliability(){
   t.el('formula0').selectedIndex=2;t.el('v20').selectedIndex=2
   await t.c.read([file('距离甲_mm_1,距离乙(μm),说明\n1,500,"备注\n换行"\n\n1,501,a\n1,-2147483.648,b')])
   t.c.loadFiles()
+  assert.equal(t.el("err").textContent,"")
   assert.equal(t.run('groups[0].a[0].v'),500)
   assert.equal(t.run('groups[0].a[2].v'),499)
   assert.equal(t.run('groups[0].a[2].row'),5)
@@ -142,6 +143,7 @@ async function integration(){
   await t.c.read([data]);
   assert.match(t.el('map0').innerHTML,/2147.483647/);
   t.c.loadFiles();
+  assert.equal(t.el("err").textContent,"")
   assert.equal(t.run('groups[0].t.n'),2);
   assert.equal(t.run('groups[0].t.m'),501);
   assert.match(t.el('result').textContent,/数据质量提醒/);
@@ -150,4 +152,55 @@ async function integration(){
   assert.match(t.el('mapping').textContent,/已取消/);
   assert.equal(t.run('groups[0].t.m'),501);
 }
-(async()=>{await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
+async function audit(){
+  const t=page('thickness')
+  const {el,run,c}=t
+  for(const [k,v] of Object.entries({sample:'玻璃',sn:'玻璃',channel:'CH1',batch:'全部批次',method:'单探头测厚',
+   head0:'1',unit0:'μm',ch0:'CH1',b0:'T',formula0:'直接读取',code0:I.CODES['μm'].join(',')}))el(k).value=v
+  el('remove').checked=true
+  el('v0').selectedIndex=1
+  el('show').focus=el('show').scrollIntoView=()=>{}
+  run("config.high='51';config.low='49'")
+  await c.read([file('ID,厚度(μm)\n',Array.from({length:40},(_,i)=>i+',50').join('\n'),'\n40,51\n41,49\n42,500\n43,-2147483.648\n44,')])
+  c.loadFiles()
+  assert.equal(t.el("err").textContent,"")
+  assert.equal(run('counts.excludedOver'),1)
+  assert.equal(run('counts.over'),0)
+  assert.equal(run('counts.invalid'),2)
+  assert.equal(run('counts.included'),42)
+  assert.equal(el('excludedNotice').hidden,false)
+  assert.match(el('result').textContent,/另有 1 个剔除点原值越限/)
+  el('inspectExcluded').onclick()
+  assert.equal(run('readingPages.n'),1)
+  assert.equal(run('visibleReadings[0].g.a[visibleReadings[0].k].row'),44)
+  const project=c.project.snapshot()
+  c.project.restore(c.project.validate(project))
+  assert.equal(el('show').selectedIndex,5)
+  assert.match(el('detail').innerHTML,/越限待复核/)
+  // Inspect the blobs produced by the actual XLSX and HTML exporters.
+  c.TextEncoder=TextEncoder
+  let output
+  c.parent={saveWorkspaceFile(blob){output=blob}}
+  el('plot').toDataURL=()=> 'data:image/png;base64,'
+  run(fs.readFileSync('export.js','utf8'))
+  c.saveReport(true)
+  const book=await output.text()
+  assert.match(book,/厚度限值复核/)
+  assert.match(book,/原值越限待复核/)
+  c.saveReport(false)
+  assert.match(await output.text(),/另有 1 个剔除点原值越限/)
+  el('remove').checked=false
+  c.calc()
+  assert.equal(run('counts.over'),1)
+  assert.equal(run('counts.excludedOver'),0)
+  assert.equal(el('excludedNotice').hidden,true)
+  el('remove').checked=true
+  run("config.high='';calc()")
+  assert.equal(run('counts.excludedOver'),0)
+  run("config.high='51';applyInterval(1,40)")
+  assert.equal(run('counts.excludedOver'),0)
+  assert.doesNotMatch(el('result').textContent,/剔除点原值越限/)
+  console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX / HTML, boundaries and controls')
+}
+
+(async()=>{await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
