@@ -22,6 +22,7 @@ globalThis.Review=(()=>{
  let previousRaw=null,previousChannel='',previousSample='',previousNames=[],section=0
  function defaults(){
   for(const [id,value] of Object.entries(R.defaults))$(id).value=value
+  $('rvMatch').value='auto'
   $('rvFormat').selectedIndex=0
   $('rvRange').selectedIndex=0
  }
@@ -50,7 +51,7 @@ globalThis.Review=(()=>{
  }
  function refresh(){
   candidate=null
-  $('rvSync').checked=false;$('rvLag').value='0'
+  $('rvMatch').value='auto';$('rvSync').checked=false;$('rvLag').value='0'
   clear()
   const sample=$('sample').value,channel=$('channel').value
   const same=previousRaw===raw&&previousSample===sample&&previousChannel===channel
@@ -86,8 +87,8 @@ globalThis.Review=(()=>{
  })
  $('review').addEventListener('input',e=>{
   if(out.contains(e.target))return
-  if(['rvLag','rvMax'].includes(e.target.id))candidate=null
-  if(['rvBase','rvLag'].includes(e.target.id))$('rvSync').checked=false
+  if(['rvLag','rvMax','rvMatch'].includes(e.target.id))candidate=null
+  if(['rvBase','rvLag','rvMatch'].includes(e.target.id))$('rvSync').checked=false
   clear()
  })
  add('信号与区间',`
@@ -99,14 +100,16 @@ globalThis.Review=(()=>{
   rvDiag(){
    const hz=number('rvHz'),d=F.diagnose(main().a,hz,number('rvJump'))
    const peak=d.best.length>=16?F.spectrum(d.best,hz).peaks[0]:null
-   status.textContent='漂移 '+fmt(d.drift)+' μm/min · 最长连续段频谱主峰 '+(peak?fmt(peak[0])+' Hz':'未检出')+' · '+d.events.length+' 处事件，最多显示前 100 处。主峰仅供排查。'
+   const peakToPeak=R.summary(main().a).ttv
+   status.textContent='漂移 '+fmt(d.drift)+' μm/min · 峰峰值 '+fmt(peakToPeak)+' μm · 最长连续段频谱主峰 '+(peak?fmt(peak[0])+' Hz':'未检出')+' · '+d.events.length+' 处事件，最多显示前 100 处。主峰仅供排查。'
    grid([['类型','起点','终点','变化量 μm / 原因'],...d.events.slice(0,100)])
   },
   async rvStable(stamp){
    const best=await compute('stable',[main().a],[number('rvSpan'),number('rvMin')])
    if(stamp!==epoch)return
    if(!best)throw Error('没有满足极差与长度条件的连续有效区间')
-   status.textContent='主批次最长候选 '+best.join('–')+'，共 '+(best[1]-best[0]+1)+' 点。按稳定性选段可能低估波动。'
+   const hz=number('rvHz'),duration=Number.isFinite(hz)&&hz>0?'，首尾间隔 '+fmt((best[1]-best[0])/hz)+' s':''
+   status.textContent='主批次最长候选 '+best.join('–')+'，共 '+(best[1]-best[0]+1)+' 点'+duration+'。按稳定性选段可能低估波动。'
    out.innerHTML='<button id="rvApply">将此区间应用到当前所选批次并重算</button>'
    $('rvApply').onclick=()=>applyInterval(...best)
   },
@@ -119,6 +122,7 @@ globalThis.Review=(()=>{
     selectPanel(1)
     candidate=d
     $('rvSync').checked=false
+    $('rvMatch').value='sequence'
     $('rvLag').value=String(d.lag)
     $('rvCompare').click()
    }
@@ -134,36 +138,39 @@ globalThis.Review=(()=>{
  function paired(opposed){
   const [a,b]=pair(),lag=number('rvLag')
   if(opposed&&!$('rvSync').checked)throw Error('请先确认两路为同步距离且方向符合公式')
-  const d=R.comparison(a,b,lag,opposed?number('rvBase'):undefined)
+  const mode=$('rvMatch').value||'auto'
+  const d=R.comparison(a,b,lag,opposed?number('rvBase'):undefined,mode)
   const title=opposed?'对射厚度 · 基准 '+d.base+' μm − 主 − 对照':'差值 · 主 − 对照 · 仅预览'
   const note=opposed?'已人工确认同步与计算方向，仅作复核。':
-    (candidate&&candidate.lag===lag?candidateText(candidate)+' ':'')+'偏移不代表同一测点，未用于主表统计。'
-  const summary=title+'　｜　有效配对 '+total(d.n)+' / '+total(a.length)+'　｜　重叠无效 '+total(d.invalid)+
+    d.partners?'仅按唯一标识匹配，不插值，未用于主表统计。':
+    (candidate&&candidate.lag===lag?candidateText(candidate)+' ':'')+'序号对应不保证同一位置，未用于主表统计。'
+  const summary=title+' · '+d.method+'　｜　有效配对 '+total(d.n)+' / '+total(a.length)+'（'+(100*d.n/a.length).toFixed(1)+'%）'+'　｜　重叠无效 '+total(d.invalid)+
     '　｜　主路未匹配 '+total(d.missing)+'　｜　对照未匹配 '+total(d.extra)
   status.textContent=summary+'。'+note
   disposePlot=ReviewPlot({a,b,d,left:main(),right:ref(),scope:scopeLabel(),demo,note},out,download)
  }
  add('曲线对照与对射测厚',`
- <small class="rv-tip">对照序号 = 主序号 + 偏移。对射计算仅限同一时刻的两路距离，基准输入 μm，偏移须为 0。</small>
+ <small class="rv-tip">自动优先按编号、再按 XY 精确匹配。无标识时按序号，需核对是否缺行。仅序号模式支持偏移。同步对射要求偏移为 0。</small>
+ <label>配对方式<select id="rvMatch"><option value="auto">自动匹配</option><option value="id">测点编号</option><option value="xy">XY 坐标</option><option value="sequence">采样序号</option></select></label>
  <label>对照序号偏移<input type="number" value="0" id="rvLag"></label><button id="rvCompare">叠加曲线</button>
  <label>基准距离 μm<input type="number" id="rvBase"></label>
  <label><input type="checkbox" id="rvSync">已确认两路同步，厚度 = 基准 − 主 − 对照</label>
  <button id="rvOpposed">零偏移对射计算</button><button id="rvMany">多批次差异</button>`,{
   rvCompare:()=>paired(false),rvOpposed:()=>paired(true),
   rvMany(){
-   const g=main(),rows=[['批次','有效配对','平均差 μm','差值 SD μm','相关系数']]
+   const g=main(),rows=[['批次','配对方式','有效配对 / 主路','平均差 μm','差值 SD μm','相关系数']]
    for(const other of groups)if(other!==g){
-    try{const d=R.paired(g.a,other.a,0);rows.push([other.b,d.n,fmt(d.mean),fmt(d.sd),fmt(d.r)])}
-    catch(e){rows.push([other.b,e.message,'—','—','—'])}
+    try{const d=R.paired(g.a,other.a,0,undefined,$('rvMatch').value||'auto');rows.push([other.b,d.method,d.n+' / '+g.a.length,fmt(d.mean),fmt(d.sd),fmt(d.r)])}
+    catch(e){rows.push([other.b,e.message,'—','—','—','—'])}
    }
    if(rows.length===1)throw Error('请先选择全部批次并导入至少两批数据')
-   status.textContent='按原始序号计算主批次减其他批次，请确认对应同一测点。'
+   status.textContent='计算主批次减其他批次。按序号比较时请核对测点，批量比较使用零偏移。'
    grid(rows)
   }
  })
  $('rvA').onchange=$('rvB').onchange=e=>{
   if(e?.target===$('rvA'))chooseReference(+$('rvB').value)
-  candidate=null;$('rvSync').checked=false;$('rvLag').value='0';clear()
+  candidate=null;$('rvMatch').value='auto';$('rvSync').checked=false;$('rvLag').value='0';clear()
  }
 
  add('传感器与玻璃专项',`
@@ -292,7 +299,7 @@ globalThis.Review=(()=>{
   const fallback=()=>R[task](...series,...args)
   if(typeof Worker==='undefined'||series[0].length<5000)return fallback()
   let worker
-  try{worker=new Worker('../../review-worker.js?v=19')}catch{return fallback()}
+  try{worker=new Worker('../../review-worker.js?v=20')}catch{return fallback()}
   status.textContent='后台分析中…'
   out.innerHTML='<button id="rvCancel">取消分析</button>'
   return new Promise((resolve,reject)=>{

@@ -13,11 +13,40 @@
     nm:Object.freeze([-2147,-2147483648,-2147483647,2147483647])
   });
   function unitFromHeader(value) {
-    const s = String(value ?? '').normalize('NFKC');
-    if (/(?:μ|u)m(?=$|[^a-zA-Z])|微米/i.test(s)) return 'μm';
-    if (/mm(?=$|[^a-zA-Z])|毫米/i.test(s)) return 'mm';
-    if (/nm(?=$|[^a-zA-Z])|纳米/i.test(s)) return 'nm';
-    return '';
+    const s=String(value??'').normalize('NFKC').toLowerCase();
+    const units={'μm':'μm',um:'μm',mm:'mm',nm:'nm','微米':'μm','毫米':'mm','纳米':'nm'};
+    // Prefer explicit annotations. An English word such as "sum" is not a unit.
+    const explicit=[...s.matchAll(/[(\[{]\s*(μm|um|mm|nm|微米|毫米|纳米)\s*[)\]}]/g)];
+    const tokens=explicit.length?explicit:[...s.matchAll(/(?:^|[^a-z])(μm|um|mm|nm)(?![a-z])|(微米|毫米|纳米)/g)];
+    const found=new Set(tokens.map(m=>units[m[1]||m[2]]));
+    return found.size===1?[...found][0]:'';
+  }
+  function numericStart(first,second) {
+    const number=v=>/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v)&&Number.isFinite(Number(v));
+    const numeric=row=>row.some(number)&&row.every(v=>!v||number(v));
+    return !!first&&first.length===second?.length&&numeric(first)&&numeric(second);
+  }
+
+  // Shift the base-10 exponent before conversion, then round once to a JS Number.
+  const exponent={'μm':0,mm:3,nm:-3};
+  function microns(n,unit) {
+    if(unit==='μm'||!Number.isFinite(n))return n;
+    const [value,e=0]=String(n).split('e');
+    return Number(value+'e'+(+e+exponent[unit]));
+  }
+  function decimal(n,unit) {
+    const [value,e=0]=String(n).split('e'), dot=value.indexOf('.');
+    return [BigInt(value.replace('.','')),+e+exponent[unit]-(dot<0?0:value.length-dot-1)];
+  }
+  function thickness(a,b,op,base,unit,unitB) {
+    if(!op)return microns(a,unit);
+    if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(base))return NaN;
+    const x=decimal(a,unit),y=decimal(b,unitB),z=decimal(op===2?0:base,unit);
+    const e=Math.min(x[1],y[1],z[1]);
+    const scale=([v,k])=>k===e||v===0n?v:v*10n**BigInt(k-e);
+    const n=op===1?scale(z)-scale(x)-scale(y):op===2?scale(x)-scale(y):scale(x)+scale(y)+scale(z);
+    const v=Number(n+'e'+e);
+    return op===2?Math.abs(v):v;
   }
 
   const MB=1024*1024, MAX_ROWS=1000000, MAX_CELLS=8000000;
@@ -135,7 +164,7 @@
     const {signal,progress,...params}=options
     if(signal?.aborted)throw Error('已取消导入')
     let worker
-    try{worker=new Worker(new URL('measurement-worker.js?v=14',script))}catch{return localRead(file,options)}
+    try{worker=new Worker(new URL('measurement-worker.js?v=20',script))}catch{return localRead(file,options)}
     return new Promise((resolve,reject)=>{
       const done=(fn,v)=>{worker.terminate();signal?.removeEventListener('abort',cancel);fn(v)}
       const cancel=()=>done(reject,Error('已取消导入'))
@@ -155,17 +184,18 @@
     const cancel=el.querySelector('button'), bar=el.querySelector('progress'), label=el.querySelector('span');
     cancel.onclick=()=>controller.abort();
     bar.max=total||1; bar.value=0;
-    label.textContent='正在准备导入…';
+    const size=(total/MB).toFixed(1)+' MiB';
+    label.textContent='准备读取 '+list.length+' 个文件，共 '+size+'。';
     return (i,offset)=>(bytes,n,encoding)=>{
       bar.value=offset+bytes;
-      label.textContent=(i+1)+' / '+list.length+' · '+list[i].name+' · '+encoding+
+      label.textContent=(i+1)+' / '+list.length+' · '+size+' · '+list[i].name+' · '+encoding+
         ' · '+Math.floor(bar.value/bar.max*100)+'% · 本文件已解析 '+n.toLocaleString()+' 行';
     };
   }
   function warnings({name,column,unit,total,valid,invalid=0,excluded=0,unmapped=false,custom=false,second='',unit2=unit}) {
     const issues=[], expected=unitFromHeader(column);
     if(unmapped) return [name+' 未映射，请选择测量列'];
-    if (!expected || (second&&!unitFromHeader(second))) issues.push('表头缺单位，当前按 '+unit+(second?' / '+unit2:'')+' 换算，请核对设备设置');
+    if (!expected || (second&&!unitFromHeader(second))) issues.push('表头缺单位或单位含糊，当前按 '+unit+(second?' / '+unit2:'')+' 换算，请核对设备设置');
     if ((expected && expected!==unit)||(unitFromHeader(second)&&unitFromHeader(second)!==unit2))
       issues.push('列单位与输入单位不符，请核对 '+unit+' 换算');
     if(custom)issues.push('未启用全部默认错误码，请核对设备协议');
@@ -180,6 +210,6 @@
       (messages.length>4?'；另有 '+(messages.length-4)+' 项，请逐批核对。':''):'';
   }
   function display(el,message) {el.hidden=!message;el.textContent=message}
-  return {DEFAULT_UNIT,UNIT,CODES,unitFromHeader,MAX_ROWS,MAX_CELLS,MAX_FILE,CHUNK,
+  return {DEFAULT_UNIT,UNIT,CODES,unitFromHeader,numericStart,microns,thickness,MAX_ROWS,MAX_CELLS,MAX_FILE,CHUNK,
           preflight,parseCsv,chooseDelimiter,read,meter,warnings,summary,display};
 });

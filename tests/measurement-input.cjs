@@ -71,6 +71,60 @@ function page(module){
   }
   return {el,c,run};
 }
+async function fieldChecks(){
+  for(const [name,unit] of [['Thickness-SUM(mm)','mm'],['Maximum [nm]','nm'],['Vacuum',''],['CH1 SUM',''],['CH1-Sum（微米）','μm'],['高度(μm) [mm]','']]){
+    assert.equal(I.unitFromHeader(name),unit,name)
+  }
+  const auto=R.setupRecord('file','Thickness-SUM(mm)\n0.050\n0.050')
+  assert.equal(R.analyze(auto,{device:true}).stats.mean,50)
+  const noHeader=R.setupRecord('file','49\n50\n51')
+  assert.equal(noHeader.header,-1)
+  assert.equal(R.analyze(noHeader,{device:true}).stats.mean,50)
+  assert.equal(R.setupRecord('file','1,49\n2,50').col,-1)
+  const t=page('thickness'),{el,run,c}=t
+  for(const [k,v] of Object.entries({sample:'A',sn:'A',channel:'CH1',batch:'全部批次',method:'对射测厚',
+    head0:'0',unit0:'μm',ch0:'CH1',b0:'B',formula0:'直接读取',code0:I.CODES['μm'].join(',')}))el(k).value=v
+  await c.read([file('49\n50\n51')])
+  assert.match(el('mapping').innerHTML,/id="head0" value="0"/)
+  c.loadFiles()
+  assert.equal(run('groups[0].t.m'),50)
+  assert.equal(run('raw[0].a[0].row'),1)
+  el('head0').value='1'
+  el('v0').selectedIndex=1
+  for(const [column,key] of [['样品','s0'],['通道','c0'],['批次','run0']]){
+    el(key).selectedIndex=1
+    await c.read([file(column+',厚度(μm)\nA,50\n,80\nB,52')])
+    c.loadFiles()
+    assert.ok(el('err').textContent.includes('第 3 行缺'+column),el('err').textContent)
+    assert.equal(run('raw.length'),1)
+    assert.equal(run('raw[0].a.length'),3)
+    el(key).selectedIndex=0
+  }
+  el('pid0').selectedIndex=1
+  el('err').textContent=''
+  el('b0').value='C'
+  el('unit0').value='mm'
+  el('code0').value=I.CODES.mm.join(',')
+  await c.read([file('点号,Thickness-SUM(mm)\n001,0.050\n003,0.052')])
+  assert.match(el('map0').innerHTML,/id="unit0"><option>μm<\/option><option selected>mm/)
+  c.loadFiles()
+  assert.equal(el('err').textContent,'')
+  assert.equal(run('groups[1].t.m'),51)
+  assert.equal(run('validateThicknessProject(thicknessProjectSnapshot()).raw[1].a[0].id'),'001')
+  run("config.low='50';config.high='51'")
+  for(const [first,second,unit,other,base,expected,over] of [
+    ['4.95','5','mm','mm',10,50,false],['4.949','5','mm','mm',10,51,false],
+    ['4.9500001','5000','mm','μm',10,49.9999,true],['4.9489999','5','mm','mm',10,51.0001,true],
+    ['4.95e0','5e6','mm','nm',10,50,false],['4950','5000','μm','μm',10000,50,false]
+  ]){
+    const v=c.readPair(first,second,1,base,unit,other,[],[]).v
+    assert.equal(v,expected)
+    assert.equal(run('outside('+v+')'),over)
+  }
+  assert.equal(c.readPair('1.025','0.975',2,0,'mm','mm',[],[]).v,50)
+  assert.equal(c.readPair('0.013','22',3,0.015,'mm','μm',[],[]).v,50)
+  console.log('PASS annotated units, numeric first row, missing group identifiers, IDs, inclusive decimal limits and real violations')
+}
 async function reliability(){
   const S=require('../signal-analysis.js')
   const P=require('../modules/repeatability/same-point-core.js')
@@ -206,6 +260,25 @@ async function audit(){
   run(fs.readFileSync('field-report.js','utf8'))
   const slides=await c.FieldReport.generate()
   assert.match(await slides.text(),/另有 1 个剔除点原值越限/)
+  const privatePath='PrivateFactory/folder/A.csv'
+  run("raw[0].file=raw[0].b='PrivateFactory/folder/A.csv';filters()")
+  el('operatorName').value='PrivateOperator'
+  el('layout').value='客户交付'
+  c.StudioTools={reportFields:()=>[['报告模板',el('layout').value],['测试人',el('operatorName').value]]}
+  for(const kind of [true,false,'pdf','pptx']){
+    if(kind!=='pptx')c.saveReport(kind)
+    const text=kind==='pdf'?JSON.stringify(c.pdfFields):kind==='pptx'?await (await c.FieldReport.generate()).text():await output.text()
+    assert.doesNotMatch(text,/PrivateFactory|PrivateOperator|A\.csv|甲原值|导入映射/,String(kind))
+    assert.match(text,/批次 1/)
+    assert.match(text,/剔除点原值越限/)
+  }
+  assert.equal(run('raw[0].file'),privatePath)
+  el('layout').value='内部复核'
+  c.saveReport(true)
+  const fullReview=await output.text()
+  for(const key of [privatePath,'PrivateOperator','甲原值','导入映射'])assert.ok(fullReview.includes(key),key)
+  delete c.StudioTools
+  el('layout').value='标准报告'
   el('remove').checked=false
   c.calc()
   assert.equal(run('counts.over'),1)
@@ -284,4 +357,4 @@ async function audit(){
   console.log('PASS CSV → excluded out-of-limit audit → trace → restore → XLSX, HTML, PDF inputs, PPTX text and limit boundaries')
 }
 
-(async()=>{await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await fieldChecks();await audit();await streamTests();await integration();await reliability();console.log('PASS shared CSV, codes, units, progress, cancellation, limits, quality and legacy projects')})().catch(e=>{console.error(e);process.exitCode=1});

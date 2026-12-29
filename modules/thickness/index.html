@@ -46,7 +46,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 </div></header>
 <main>
 <div class="row data-actions" id="dataStart"><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button>
-<button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,application/json"></div>
+<button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,.gz,.jsonl.gz,application/json,application/gzip"></div>
 <small id="projectStatus" role="status" aria-live="polite"></small>
 <details class="project-options"><summary>本地项目与草稿</summary><div class="row"><small>手动保存为本地文件，恢复时重新计算。项目保存映射读数和复核参数，请保留原 CSV。恢复后请重新核对固定测点、两路同步和偏移。</small><label class="inline"><input type="checkbox" id="autoDraft">本机自动草稿</label><button id="recover">恢复草稿</button><button id="forget">清除草稿</button><small id="draftState" role="status">默认关闭，仅限本浏览器，最多 20 万点。</small></div></details>
 <div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label><button class=plain onclick="manage()" data-i="files">数据管理</button></div>
@@ -95,7 +95,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
   <textarea id="grrData" rows="6" placeholder="A,张,500.01&#10;A,张,500.02"></textarea><button id="grrRun" class="primary">分析测量系统</button>
  </section>
  <section data-pane="报告交付" hidden>
-  <p>导出当前主表样品、通道和选区。沿用下方报告模板的客户、设备和测试人信息。模板可先下载、编辑样式后再导入，保留双花括号占位符和图片位置。照片与模板仅在当前页面使用。批次表最多展示前 8 批，完整数据请导出 Excel。</p>
+  <p>导出当前主表样品、通道和选区。沿用下方报告模板的客户和设备信息。客户交付版隐藏测试人和原批次名，请另行核对照片与模板正文。模板可先下载、编辑样式后再导入，保留双花括号占位符和图片位置。照片与模板仅在当前页面使用。批次表最多展示前 8 批，完整数据请导出 Excel。</p>
   <div class="row"><label>现场照片<input id="sitePhoto" type="file" accept="image/png,image/jpeg"></label><label>自定义模板<input id="pptTemplate" type="file" accept=".pptx"></label><button id="getTemplate">下载空白模板</button><button class="primary" id="pptRun">导出 PPTX</button></div>
   <label>测试要求及说明<textarea id="reportGoal" maxlength="110"></textarea></label>
  </section>
@@ -124,7 +124,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <details class="box pro" id="reportSettings"><summary>报告模板　<small>标准报告 · 客户交付 · 内部复核</small></summary>
 <div class="row"><label>模板<select id="layout"><option>标准报告</option><option>客户交付</option><option>内部复核</option></select></label>
 <label>客户<input id="customer" type="text" maxlength="60"></label><label>设备型号<input id="device" type="text" maxlength="60"></label><label>探头型号<input id="sensor" type="text" maxlength="60"></label><label>测试人<input id="operatorName" type="text" maxlength="30"></label></div>
-<p class="muted">已填写的信息会进入报告及项目。内部复核附来源文件列表。正式报告使用主图和原始统计，专业分析可单独导出 CSV。</p></details>
+<p class="muted">客户交付版以代号显示批次，隐藏测试人和来源文件。请核对手填文字、模板和照片。内部复核保留来源文件。工程和专业分析 CSV 含原始信息。</p></details>
 <div class=bottom><section class=box><div class=row><h2>重复测量对比</h2><div class=grow></div><small>单位　μm</small></div><div class=scroll id=compare></div></section>
 <section class=box id="findings"><div class=row><span style="color:#2465ef" data-i="doc"></span><h2>自动测试结论</h2><div class=grow></div><button id=copyConclusion>复制测试结论</button></div>
 <div class=conclusion-controls><label>独立批内 3σ 上限（μm，可留空）<input id=conclusionLimit type=number min=0 step=any placeholder="未设置"></label>
@@ -142,5 +142,5 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
 <input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
 <div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=19"></script><script src="../../export.js?v=19"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=19"></script><script src="../../field-lab.js?v=15"></script><script src="../../review-core.js?v=19"></script><script src="../../review-plot.js?v=19"></script><script src="../../review.js?v=19"></script><script src="../../section-nav.js?v=ui16"></script></html>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=20"></script><script src="../../field-core.js?v=20"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=20"></script><script src="../../review-core.js?v=20"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=20"></script><script src="../../section-nav.js?v=ui16"></script></html>
 

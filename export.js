@@ -1,36 +1,62 @@
 function report(){
   const limit=50000
+  const {meta,warning}=reportView()
+  const checks=[demo?'示例数据，请勿用于实测交付':'',!counts.included?'当前无有效测点':'',
+    !limited()?'未设厚度限值，报告不判定厚度合格性':'',counts.over?counts.over+' 个纳入点超限':'',
+    counts.excludedOver?counts.excludedOver+' 个剔除点原值越限':'',warning].filter(Boolean)
+  const notice='<p><strong>'+esc(meta.title)+'</strong> · '+total(counts.included)+' 个纳入点</p>'+
+    (checks.length?'<ul>'+checks.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'')+
+    (meta.customer?'<p>客户版使用批次代号，隐藏测试人、源文件、导入映射和原始列。请核对自填文字、照片及模板。</p>':'<p>Excel 包含测点明细、原始值和导入映射。对外发送前请核对报告模板。</p>')
   const parts=all.length>limit?'<label>Excel 明细分卷（汇总覆盖整个选区）<select id="part">'+options(Array.from({length:Math.ceil(all.length/limit)},(_,i)=>'第 '+(i+1)+' 卷 · '+(i*limit+1)+'–'+Math.min(all.length,(i+1)*limit)+' 点'))+'</select></label>':''
-  modal('导出分析报告','<p>'+esc($('sample').value)+' · '+esc($('channel').value)+' · '+scopeLabel()+'</p><p>PDF 与 HTML 包含当前图形、统计和结论。Excel 包含区间内的测点明细、原始值及导入映射。</p>'+parts+'<div class=row style="flex-wrap:wrap"><button id="exportPdf" class=primary onclick="saveReport(\'pdf\')">导出 PDF</button><button onclick="saveReport(true)">导出 Excel</button><button onclick="saveReport(false)">导出 HTML</button><button onclick="this.closest(\'dialog\').close();FieldLab.report()">PPT 报告</button></div>')
+  modal('导出分析报告','<p>'+esc($('sample').value)+' · '+esc($('channel').value)+' · '+scopeLabel()+'</p><p>PDF 与 HTML 包含当前图形、统计和结论。</p>'+notice+parts+'<div class=row style="flex-wrap:wrap"><button id="exportPdf" class=primary onclick="saveReport(\'pdf\')">导出 PDF</button><button onclick="saveReport(true)">导出 Excel</button><button onclick="saveReport(false)">导出 HTML</button><button onclick="this.closest(\'dialog\').close();FieldLab.report()">PPT 报告</button></div>')
 }
 function reportMeta(){
- const fields=globalThis.StudioTools?.reportFields()||[]
- const layout=fields[0]?.[1]
+ const allFields=globalThis.StudioTools?.reportFields?.()||[]
+ const layout=$('layout').value||allFields[0]?.[1],customer=layout==='客户交付'
+ const fields=allFields.filter(([label])=>!customer||label!=='测试人')
  const title=layout==='客户交付'?'客户测厚测试报告':layout==='内部复核'?'测厚内部复核报告':'测厚测试报告'
  if(layout==='内部复核')for(const g of groups)fields.push(['来源 · '+g.b,g.file||'示例'])
- return {title,fields}
+ return {title,fields,customer}
+}
+// Produce customer evidence from aliases, including the worst-batch name and quality notes.
+// Keep the live groups and source metadata intact for subsequent engineering exports.
+function reportView(){
+ const meta=reportMeta(),batch=$('batch').value
+ if(!meta.customer)return {meta,batch,groups,rows,testConclusion,summary:$('result').textContent,warning:$('measurementWarning').textContent}
+ const aliases=groups.map((g,i)=>({...g,b:'批次 '+(i+1),file:''}))
+ const {result,warning}=buildTestConclusion(aliases)
+ return {meta,groups:aliases,rows:rows.map((r,i)=>[aliases[i].b,...r.slice(1)]),
+  batch:$('batch').selectedIndex?aliases[0]?.b||'—':'全部批次',testConclusion:result,summary:result.summary,warning}
 }
 function saveReport(excel){
- const meta=reportMeta(),part=all.length>50000?($('part')?.selectedIndex||0):0,first=part*50000,last=Math.min(first+50000,all.length)
- let info=[[meta.title,new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',$('batch').value],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],['数据质量',$('quality').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',$('result').textContent]],blob
+ const view=reportView(),{meta,batch,groups,rows,testConclusion,summary}=view,part=all.length>50000?($('part')?.selectedIndex||0):0,first=part*50000,last=Math.min(first+50000,all.length)
+ let info=[[meta.title,new Date().toLocaleString('zh-CN')],['数据来源',demo?'示例数据':'导入文件'],['样品',$('sample').value],['通道',$('channel').value],['批次',batch],['测量方式',[...new Set(groups.map(g=>g.method))].join('、')],['异常识别',config.rule+' × '+config.k],['异常点处理',$('remove').checked?'剔除':'保留（无效值除外）'],['厚度限值（μm）',(config.low||'不限')+' 至 '+(config.high||'不限')],['统计口径',$('foot').textContent],['数据质量',$('quality').textContent],...metrics.map(([n,v],i)=>[n+(i===5?'':'（μm）'),v]),['测试结论',summary]],blob
 info.push(...meta.fields)
 if(excel===true&&all.length>50000)info.push(['明细分卷','第 '+(part+1)+' 卷 · 选区第 '+(first+1)+' 至 '+last+' 点，统计覆盖整个选区'])
-if(excel==='pdf')return htmlReport(info,true)
+if(excel==='pdf')return htmlReport(info,true,view)
 if(testConclusion)info.push(['独立批内 3σ 上限（μm）',testConclusion.limit.text],['固定位置重复测量',testConclusion.fixed?'已确认':'未确认']);
-if(excel){let sheets=[['分析报告',info],['批次统计',[headers.concat('来源文件','测量方式'),...rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),groups[i].file||'示例',groups[i].method])]]],a
+if(excel){
+ const batchHeaders=meta.customer?headers.concat('测量方式'):headers.concat('来源文件','测量方式')
+ const stats=rows.map((r,i)=>[r[0],...r.slice(1).map(x=>x==='—'?x:+x),...(meta.customer?[]:[groups[i].file||'示例']),groups[i].method])
+ const sheets=[['分析报告',info],['批次统计',[batchHeaders,...stats]]]
 if(limited())sheets.push(['厚度限值复核',[
  ['批次','总点数','无效','统计剔除','纳入','纳入且超限','剔除且原值越限（仅复核）'],
  ...groups.map(g=>[g.b,g.a.length,g.invalid,g.filtered,g.t.n,g.over,g.excludedOver])
 ]])
 if(testConclusion)sheets.push(['批内3σ证据',[testConclusion.headers,...testConclusion.rawEvidence]]);
-sheets.push(['导入映射',[['批次','文件','列甲','列乙','甲单位','乙单位','换算方式','基准（甲单位）','甲设备错误码','乙设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.second?g.mapping.unitB||g.mapping.unit:'',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.mapping?.second?g.mapping.codesB??g.mapping.codes:'',g.invalid,g.filtered])]]);a=[pointHead];sheets.push(['测点明细',a])
+if(!meta.customer)sheets.push(['导入映射',[['批次','文件','列甲','列乙','甲单位','乙单位','换算方式','基准（甲单位）','甲设备错误码','乙设备错误码','无效点','统计剔除'],...groups.map(g=>[g.b,g.file||'示例',g.mapping?.column||'—',g.mapping?.second||'',g.mapping?.unit||'μm',g.mapping?.second?g.mapping.unitB||g.mapping.unit:'',g.mapping?.formula||'直接读取',g.mapping?.base??0,g.mapping?.codes||'',g.mapping?.second?g.mapping.codesB??g.mapping.codes:'',g.invalid,g.filtered])]])
+const a=[meta.customer?pointHead.slice(0,6):pointHead]
+sheets.push(['测点明细',a])
 let offset=0
 for(const g of groups){
- for(let k=Math.max(0,first-offset);k<Math.min(last-offset,g.a.length);k++)a.push(point(g,g.a[k]))
+ for(let k=Math.max(0,first-offset);k<Math.min(last-offset,g.a.length);k++){
+  const row=point(g,g.a[k])
+  a.push(meta.customer?row.slice(0,6):row)
+ }
  offset+=g.a.length;if(offset>=last)break
 }
 blob=xlsx(sheets)
-}else{blob=new Blob([htmlReport(info)],{type:'text/html;charset=utf-8'})}
+}else{blob=new Blob([htmlReport(info,false,view)],{type:'text/html;charset=utf-8'})}
 let filename=$('sample').value.replace(/[\\/:*?"<>|]/g,'_').slice(0,70)+' · '+meta.title+(excel&&all.length>50000?' · 第'+(part+1)+'卷':'')+(excel?'.xlsx':'.html');
 if(window.parent!==window&&typeof window.parent.saveWorkspaceFile==='function'){window.parent.saveWorkspaceFile(blob,filename)}else{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}$('modal').close()}
 function xlsx(sheets){
@@ -45,8 +71,8 @@ function zip(files){let parts=[],central=[],off=0,len=0,enc=new TextEncoder(),sh
 for(let [name,s] of Object.entries(files)){let data=s instanceof Uint8Array?s:enc.encode(s),n=enc.encode(name),crc=-1;for(let b of data)crc=tab[(crc^b)&255]^(crc>>>8);let common=[20,0,0,0,0,0,0,0,33,0,...long(~crc),...long(data.length),...long(data.length),...short(n.length),0,0],head=new Uint8Array([80,75,3,4,...common,...n]),entry=new Uint8Array([80,75,1,2,20,0,...common,...Array(10).fill(0),...long(off),...n]);parts.push(head,data);central.push(entry);off+=head.length+data.length;len+=entry.length}
 return new Blob([...parts,...central,new Uint8Array([80,75,5,6,0,0,0,0,...short(central.length),...short(central.length),...long(len),...long(off),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 
-function htmlReport(info,direct=false){
-  const meta=reportMeta()
+function htmlReport(info,direct=false,view=reportView()){
+  const {meta,groups,rows,testConclusion,summary}=view
   const sample=esc(info[2][1]), title=['测量曲线','二维伪彩色图','三维表面图'][mode]
   const used=groups.reduce((sum,g)=>sum+g.t.n,0), invalid=all.reduce((n,p)=>n+Number(p.invalid),0)
   const valid=groups.filter(g=>g.t.n), range=stat(valid.flatMap(g=>[g.t.min,g.t.max]))
@@ -74,7 +100,7 @@ function htmlReport(info,direct=false){
   const pdfData={
     reportTitle:meta.title,date:'生成时间  '+info[0][1],source:info[1][1],fields:badges,metrics:metrics.map(m=>m.slice(0,2)),
     counts:'总测点 '+total(all.length)+'     纳入统计 '+total(used)+'     已剔除 '+total(all.length-used)+'     最小值 '+f(range.min)+' μm     最大值 '+f(range.max)+' μm',
-    summary:$('result').textContent,conclusionEvidence:testConclusion?{headers:testConclusion.headers,rows:testConclusion.evidence}:null,title,hint,headers,settings,note:'标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
+    summary,conclusionEvidence:testConclusion?{headers:testConclusion.headers,rows:testConclusion.evidence}:null,title,hint,headers,settings,note:'标准差采用样本标准差。合并测点波动包含样品形貌，不等同于系统重复性；动态重复性按各批次平均值计算，每批等权。异常点按批次独立识别，包含无效点。表中“—”表示数据不足。',
     legend:[...groups.map((g,i)=>[g.b,col(i)]),['异常点','#ef7625']],
     map:mode?[groups[gridIndex].b,f(groups[gridIndex].t.min),f(groups[gridIndex].t.max)]:null,
     rows:groups.length>1?[...rows,['合并统计',used,metrics[0][1],metrics[1][1],f(range.min),f(range.max),metrics[2][1],metrics[5][1]]]:rows,
@@ -150,7 +176,7 @@ footer{margin-top:17px;font-size:13px}
 <dl class="info">${fields(badges)}</dl>
 <dl class="metrics">${cards}</dl>
 <div class="counts"><span>总测点<b>${total(all.length)}</b></span><span>纳入统计<b>${total(used)}</b></span><span>已剔除<b>${total(all.length-used)}</b></span><span>最小值<b>${f(range.min)} μm</b></span><span>最大值<b>${f(range.max)} μm</b></span></div>
-<div class="summary"><strong>测试结论</strong><p>${esc($('result').textContent)}</p></div>
+<div class="summary"><strong>测试结论</strong><p>${esc(summary)}</p></div>
 <figure><div class="split"><h2>${title}</h2><span class="muted">厚度单位　μm</span></div>
 <div class="legend">${legend}</div>
 ${!mode&&!valid.length?'<p>没有有效测点。</p>':''}<div class="plot"><img alt="${title}，${sample}" src="${image}"></div><figcaption>${esc(hint)}</figcaption></figure>

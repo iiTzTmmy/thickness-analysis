@@ -35,11 +35,13 @@ globalThis.StudioTools=(()=>{
    if(other){
     if(!$('proSync').checked)hint='请确认序号对应关系后查看对比。'
     else{
-     const slice=other.a.slice(start-1,end).map(p=>({v:p.v}))
-     const ref=rawSeries(analyze({a:slice}))
+     const slice=other.a.slice(start-1,end).map(p=>({...p}))
+     const refPoints=analyze({a:slice}).a
+     const match=ReviewCore.match(g.a,refPoints)
+     const ref=Float64Array.from(match.partners,p=>p?.use?p.v:NaN)
      pair=S.pairs(a,ref)
      series.push([other.c+' · '+other.b,ref,col(2)])
-     hint='共同有效 '+total(pair.n)+' / '+total(a.length)+' 点，差值均值 '+number(pair.mean)+' μm，差值标准差 '+number(pair.sd)+' μm，相关系数 '+number(pair.r)
+     hint='按'+match.label+'配对，共同有效 '+total(pair.n)+' / '+total(a.length)+' 点，差值均值 '+number(pair.mean)+' μm，差值标准差 '+number(pair.sd)+' μm，相关系数 '+number(pair.r)
      if(ref.length!==a.length)hint+='。批次长度不同，仅比较重叠序号'
     }
    }

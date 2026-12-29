@@ -1,6 +1,7 @@
 'use strict'
 // A reversible inspection view. Panning, the cursor and export never change the analysis interval.
 globalThis.ReviewPlot=function({a,b,d,left,right,scope,demo,note},out,download){
+ b=d.partners||b
  const R=ReviewCore,fmt=v=>Number.isFinite(v)?String(+v.toPrecision(8)):'—'
  const formula=R.pairFormula(d),label=d.base===undefined?'差值':'对射厚度'
  let derived=d.base!==undefined,first=0,size=a.length,drag=null,queued=false,disposed=false
@@ -28,13 +29,13 @@ globalThis.ReviewPlot=function({a,b,d,left,right,scope,demo,note},out,download){
  const cv=$('rvPlot'),ctx=cv.getContext('2d'),input=$('rvIndex'),marker=$('rvMarker')
  let width=0,leftPad=0,plotWidth=1
  const frac=e=>Math.max(0,Math.min(1,(e.clientX-cv.getBoundingClientRect().left-leftPad)/plotWidth))
- const source=(p,g)=>!p?'无匹配':'#'+p.i+(p.row?' · '+R.lineType(g)+' '+p.row:'')+'　'+fmt(p.v)+' μm'
+ const source=(p,g)=>!p?'无匹配':'#'+p.i+(p.row?' · '+R.lineType(g)+' '+p.row:'')+(p.id?' · 编号 '+p.id:'')+(Number.isFinite(p.x)&&Number.isFinite(p.y)?' · ('+p.x+', '+p.y+')':'')+'　'+fmt(p.v)+' μm'
  function read(i){
   cursor=i
   const p=a[i],q=b[i+d.lag]
   input.value=p.i
   marker.style.left=(leftPad+plotWidth*(i-first)/(size-1))+'px'
-  $('rvCursor').textContent='主 '+source(p,left)+'　｜　对照 '+source(q,right)+'　｜　'+label+' '+fmt(d.values[i])+' μm · '+R.pairState(p,q)
+  $('rvCursor').textContent='主 '+source(p,left)+'　｜　对照 '+source(q,right)+'　｜　'+label+' '+fmt(d.values[i])+' μm · '+R.pairState(p,q,d.method)
  }
  function render(){
   if(disposed)return

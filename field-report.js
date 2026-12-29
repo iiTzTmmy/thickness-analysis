@@ -82,7 +82,7 @@ globalThis.FieldReport=(()=>{
  }
  const clip=(s,n)=>{const a=Array.from(String(s||'未填写'));return a.length>n?a.slice(0,n-1).join('')+'…':a.join('')}
  async function generate(){
-  const t=testConclusion,rows=t.rows
+  const {meta,testConclusion:t}=reportView(),rows=t.rows
   check(rows.length&&all.some(p=>p.use),'当前选区无有效数据')
   const photo=$('sitePhoto').files[0],custom=$('pptTemplate').files[0]
   const x=stat(all,usedValue)
@@ -90,7 +90,7 @@ globalThis.FieldReport=(()=>{
   const fields={
    source:demo?'模拟示例，非实测':'导入数据',date:new Date().toLocaleDateString('zh-CN'),
    sample:clip($('sample').value,28),customer:clip($('customer').value,32),channel:clip($('channel').value,25),
-   device:clip($('device').value,48),sensor:clip($('sensor').value,48),operator:clip($('operatorName').value,32),
+   device:clip($('device').value,48),sensor:clip($('sensor').value,48),operator:meta.customer?'':clip($('operatorName').value,32),
    goal:clip($('reportGoal').value,135),scope:scopeLabel()+' · '+rows.length+' 批 · '+all.length+' 点',
    limits:(config.low||'不限')+' 至 '+(config.high||'不限')+' μm',photo:photo?'现场照片 · 用户提供':'未提供现场照片',
    method:[...new Set(groups.map(g=>g.method))].join('、'),filter:config.rule+' × '+config.k+' · '+($('remove').checked?'剔除离群点':'保留离群点')+' · 始终排除无效值',

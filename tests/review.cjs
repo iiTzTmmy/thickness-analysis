@@ -60,9 +60,10 @@ async function lifecycle(){
  $('sample').value='S'
  vm.runInContext(fs.readFileSync('review.js','utf8'),scope)
  assert.equal($('rvTools').children.length,4)
- $('rvSpan').value='0';$('rvMin').value='3'
+ $('rvSpan').value='0';$('rvMin').value='3';$('rvHz').value='1000'
  await $('rvStable').click()
  assert.match($('rvStatus').textContent,/2–4/)
+ assert.match($('rvStatus').textContent,/0\.002 s/)
  $('rvSync').checked=true
  $('rvB').onchange()
  assert.equal($('rvStatus').textContent,'')

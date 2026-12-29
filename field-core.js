@@ -52,11 +52,17 @@ function baseline(rows){
 function calibrate(train,check){
  const p=fit(train)
  requireThat(train.length===1||p.slope>0,'标定斜率须为正，请检查测量方向和标准值')
+ // The indication curve uses reference -> observed, opposite to the correction model.
+ // A two-level fit cannot expose nonlinearity.
+ const indication=new Set(train.map(r=>r[1])).size>=3?fit(train.map(([v,t])=>[t,v])):null
  const rows=(data,label)=>data.map(([v,t])=>{
   const corrected=p.slope*v+p.offset
-  return [label,v,t,v-t,corrected,corrected-t,v<p.min||v>p.max?'范围外':'范围内']
+  const residual=indication?v-(indication.slope*t+indication.offset):null
+  return [label,v,t,v-t,corrected,corrected-t,v<p.min||v>p.max?'范围外':'范围内',residual??'—']
  })
- return {...p,rows:[...rows(train,'拟合'),...rows(check,'验证')]}
+ const training=rows(train,'拟合')
+ const maxResidual=indication?training.reduce((m,r)=>Math.max(m,Math.abs(r[7])),0):null
+ return {...p,indication,maxResidual,rows:[...training,...rows(check,'验证')]}
 }
 function diagnose(points,hz,threshold){
  requireThat(Number.isFinite(hz)&&hz>0&&Number.isFinite(threshold)&&threshold>0,'请填写真实采样率和正跳变阈值')

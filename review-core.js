@@ -1,6 +1,7 @@
 (function(root){
 'use strict'
 const api={}
+const input=typeof module==='object'?require('./measurement-input'):root.MeasurementInput
 const valueAt=(a,i)=>a instanceof Float64Array?a[i]:a[i]?.v
 // Monotone queues give the longest continuous window satisfying a peak-to-peak bound.
 api.stable=function(a,span,min){
@@ -83,18 +84,70 @@ api.align=function(a,b,max){
  if(alternate&&alternate.r>=top.r-.01)warnings.push('存在相近解（偏移 '+alternate.lag+' 点）')
  return {...top,step,max,uncertain:!!warnings.length,warnings,zero:scores.find(s=>s.lag===0)?.r}
 }
-function compare(a,b,lag,base,values){
+// Preserve the complete main axis. Missing keys never slide the reference curve.
+const xy=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)?p.x+','+p.y:null
+const pointId=p=>String(p.id??'').trim()||null
+api.match=function(a,b,mode='auto',lag=0,opposed=false){
+ if(mode==='auto'){
+  const idA=a.some(p=>p.id!=null),idB=b.some(p=>p.id!=null)
+  const hasXY=p=>p.x!==undefined||p.y!==undefined
+  const xyA=a.some(hasXY),xyB=b.some(hasXY)
+  if(idA&&idB)mode='id'
+  else if(xyA&&xyB)mode='xy'
+  else if(idA||idB||xyA||xyB)throw Error('两路测点标识不一致，请补齐编号或坐标，或核对后手动选择采样序号')
+  else mode='sequence'
+ }
+ if(mode==='sequence'){
+  if(opposed)for(let i=0;i<Math.min(a.length,b.length);i++){
+   const p=a[i],q=b[i]
+   if((pointId(p)&&pointId(q)&&pointId(p)!==pointId(q))||(xy(p)&&xy(q)&&xy(p)!==xy(q)))
+    throw Error('两路测点标识冲突，不能按同步对射计算')
+  }
+  return {mode,label:'采样序号',partners:b}
+ }
+ if(mode!=='id'&&mode!=='xy')throw Error('请选择配对方式')
+ if(lag!==0)throw Error('编号或坐标配对不支持偏移，请设为 0 或切换到采样序号')
+ const key=mode==='id'?pointId:xy,label=mode==='id'?'测点编号':'XY 坐标'
+ const reference=new Map(),seen=new Set()
+ const duplicate=side=>{throw Error(side+label+'重复，无法唯一配对，请检查原始记录或更换配对方式')}
+ for(const p of b){
+  const k=key(p)
+  if(k===null)continue
+  if(reference.has(k))duplicate('对照')
+  reference.set(k,p)
+ }
+ let matched=0
+ const partners=a.map(p=>{
+  const k=key(p)
+  if(k===null)return
+  if(seen.has(k))duplicate('主路')
+  seen.add(k)
+  const q=reference.get(k)
+  if(!q)return
+  if(mode==='id'&&xy(p)&&xy(q)&&xy(p)!==xy(q))throw Error('同一编号的 XY 坐标不一致，请核对主路第 '+p.i+' 点')
+  if(opposed&&p.i!==q.i)throw Error('两路同测点的采样序号不同，不能按同步对射计算')
+  matched++
+  return q
+ })
+ if(!matched)throw Error('没有共同的有效'+label+'，请检查列映射')
+ return {mode,label,partners,matched}
+}
+function compare(a,b,lag,base,values,mode){
  if(!Number.isInteger(lag)||Math.abs(lag)>500)throw Error('偏移必须是 ±500 以内的整数')
  if(base!==undefined&&(!Number.isFinite(base)||lag!==0))throw Error('对射测厚需要有效基准和零偏移')
- checkAxis(a,b,Math.min(a.length,b.length)+Math.abs(lag))
+ const match=api.match(a,b,mode,lag,base!==undefined)
+ const keyed=match.mode!=='sequence'
+ if(!keyed)checkAxis(a,b,Math.min(a.length,b.length)+Math.abs(lag))
  let n=0,x=0,y=0,xx=0,yy=0,xy=0,m=0,q=0
  let min=Infinity,max=-Infinity,minAt=-1,maxAt=-1,overlap=0
- for(let i=Math.max(0,-lag);i<Math.min(a.length,b.length-lag);i++){
+ for(let i=Math.max(0,-lag);i<Math.min(a.length,match.partners.length-lag);i++){
   const j=i+lag
+  const partner=match.partners[j]
+  if(!partner)continue
   overlap++
-  const p=a[i].v,r=b[j].v
+  const p=a[i].v,r=partner.v
   if(!Number.isFinite(p)||!Number.isFinite(r))continue
-  const dx=p-x,dy=r-y,t=base===undefined?p-r:base-p-r,d=t-m
+  const dx=p-x,dy=r-y,t=base===undefined?p-r:input.thickness(p,r,1,base,'μm','μm'),d=t-m
   if(!Number.isFinite(t))throw Error('配对结果超出数值范围，请检查基准和单位')
   x+=dx/++n;y+=dy/n;xx+=dx*(p-x);yy+=dy*(r-y);xy+=dx*(r-y)
   m+=d/n;q+=d*(t-m)
@@ -104,15 +157,15 @@ function compare(a,b,lag,base,values){
  }
  if(n<2)throw Error('有效配对不足 2 个')
  const stats={n,mean:m,sd:Math.sqrt(q/(n-1)),r:correlation(xx,yy,xy)}
- if(!values)return stats
- return {...stats,values,lag,base,min,max,minAt,maxAt,invalid:overlap-n,missing:a.length-overlap,extra:b.length-overlap}
+ if(!values)return mode?{...stats,method:match.label}:stats
+ return {...stats,values,lag,base,method:match.label,partners:keyed?match.partners:undefined,min,max,minAt,maxAt,invalid:overlap-n,missing:a.length-overlap,extra:b.length-overlap}
 }
-api.paired=(a,b,lag,base)=>compare(a,b,lag,base)
-api.comparison=(a,b,lag,base)=>compare(a,b,lag,base,new Float64Array(a.length).fill(NaN))
+api.paired=(a,b,lag,base,mode)=>compare(a,b,lag,base,null,mode)
+api.comparison=(a,b,lag,base,mode)=>compare(a,b,lag,base,new Float64Array(a.length).fill(NaN),mode)
 
 // Rows follow the main axis. A missing partner stays visible, never joined to the next reading.
-api.pairState=function(p,q){
- if(!q)return '对照无对应序号'
+api.pairState=function(p,q,method){
+ if(!q)return method&&method!=='采样序号'?'无匹配'+method:'对照无对应序号'
  const errors=[]
  if(!Number.isFinite(p.v))errors.push('主路'+(p.reason||'无效'))
  if(!Number.isFinite(q.v))errors.push('对照'+(q.reason||'无效'))
@@ -129,15 +182,15 @@ api.pairCsv=function*({a,b,d,left,right,scope,demo,note}){
   return '"'+text.replaceAll('"','""')+'"'
  }
  const row=fields=>fields.map(cell).join(',')+'\r\n'
- let buffer='\ufeff'+row([demo?'模拟示例，非实测':'测量复核',scope,api.pairFormula(d),'基准 μm',d.base,'对照序号偏移',d.lag])
+ let buffer='\ufeff'+row([demo?'模拟示例，非实测':'测量复核',scope,api.pairFormula(d),'基准 μm',d.base,'对照序号偏移',d.lag,'配对方式',d.method])
  for(const [side,g] of [['主',left],['对照',right]])buffer+=row([side,g.s,g.c,g.b,g.file,api.lineType(g),g.mapping?.formula,g.mapping?.column,g.mapping?.second])
  buffer+=row(['说明','当前区间原始有限值，含统计离群点。以主路为序号轴，空值不补齐。',note])
  buffer+=row(['有效配对',d.n,'重叠无效',d.invalid,'主路未匹配',d.missing,'对照未匹配',d.extra])
  buffer+=row(['均值 μm',d.mean,'样本 SD μm',d.sd,'最小 μm',d.min,'最大 μm',d.max,'相关系数',d.r])
- buffer+=row(['主序号','主源行','主 μm','对照序号','对照源行','对照 μm',api.pairFormula(d)+' μm','配对状态'])
+ buffer+=row(['主序号','主源行','主 μm','对照序号','对照源行','对照 μm',api.pairFormula(d)+' μm','配对状态','主测点编号','对照测点编号','主 X','主 Y','对照 X','对照 Y'])
  for(let i=0;i<a.length;i++){
-  const p=a[i],q=b[i+d.lag]
-  buffer+=row([p.i,p.row,p.v,q?.i,q?.row,q?.v,d.values[i],api.pairState(p,q)])
+  const p=a[i],q=(d.partners||b)[i+d.lag]
+  buffer+=row([p.i,p.row,p.v,q?.i,q?.row,q?.v,d.values[i],api.pairState(p,q,d.method),p.id,q?.id,p.x,p.y,q?.x,q?.y])
   if((i+1)%4096===0||i===a.length-1){yield {text:buffer,done:i+1};buffer=''}
  }
 }

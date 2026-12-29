@@ -1,4 +1,4 @@
-importScripts('review-core.js?v=19')
+importScripts('review-core.js?v=20')
 self.onmessage=({data:{task,arrays,args,origin}})=>{
  try{
   if(task!=='stable'&&task!=='align')throw Error('未知复核任务')
