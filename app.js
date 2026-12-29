@@ -59,7 +59,7 @@ $('inspect').textContent=limited()?'查看超限点（'+total(o)+'）':'设置�
 $('inspect').className=o?'warn':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　超限 '+total(o):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-renderTestConclusion();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh()}
+renderTestConclusion();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh();globalThis.Review?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
 // and the user-selected pooled/batch-mean repetition metrics.

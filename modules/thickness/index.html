@@ -33,9 +33,10 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 .measurement-meter span{flex:1 1 220px;min-width:0}
 .measurement-meter progress{accent-color:#2465ef;max-width:100%}
 </style><link rel="stylesheet" href="../../module-theme.css"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
-<link rel="stylesheet" href="../../field.css?v=ui17"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button class=plain title="使用说明" onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
+<link rel="stylesheet" href="../../field.css?v=ui17"><link rel="stylesheet" href="../../review.css?v=18"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button class=plain title="使用说明" onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
 <div class="jump" role="group" aria-label="测厚分区">
  <button data-go="dataStart">数据与图表</button>
+ <button data-go="review">测量复核</button>
  <button data-go="fieldLab">现场工具</button>
  <button data-go="pro">专业分析</button>
  <button data-go="reportSettings">报告设置</button>
@@ -53,6 +54,13 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain aria-label="全屏切换" data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
 <div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><button id=inspect></button></div>
 <div class=row style="margin-top:12px"><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><span class=grow></span><small id=guide>横向拖选曲线，按原始序号重新统计</small></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
+<details id="review" class="box pro">
+<summary>测量复核　<small id="rvScope"></small></summary>
+<p>使用当前区间的原始有限读数，含统计离群点。复核结果不修改原始数据。</p>
+<div class="rv-controls"><label>主批次<select id="rvA"></select></label><label>对照批次或通道<select id="rvB"></select></label></div>
+<div id="rvTools"></div>
+<div id="rvStatus" role="status"></div><div id="rvResult"></div>
+</details>
 <details class="box pro" id="fieldLab">
  <summary>现场分析与交付　<small>工件分段 · 目录比对 · 标定 · 频谱 · 区域 · GR&amp;R · PPT</small></summary>
  <div class="row"><label>分析批次<select id="labBatch"></select></label><span id="labScope"></span><div class="grow"></div><button title="选择包含对射测量和单探头测量目录的上级文件夹" id="labFolder">导入文件夹</button><button id="labRecipe">保存配方</button><button id="labApply">加载配方</button><input type="file" hidden id="recipeFile" accept=".json"></div>
@@ -133,5 +141,5 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
 <input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
 <div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=17"></script><script src="../../export.js?v=15"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=15"></script><script src="../../field-lab.js?v=15"></script><script src="../../section-nav.js?v=ui16"></script></html>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=1"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=14"></script><script src="../../app.js?v=18"></script><script src="../../export.js?v=15"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=14"></script><script src="../../field-core.js?v=15"></script><script src="../../field-report.js?v=15"></script><script src="../../field-lab.js?v=15"></script><script src="../../review-core.js?v=18"></script><script src="../../review.js?v=18"></script><script src="../../section-nav.js?v=ui16"></script></html>
 
