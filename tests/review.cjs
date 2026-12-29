@@ -20,3 +20,10 @@ assert.equal(R.glass(x).zones,null)
 assert.ok(R.reference(points([49,51,NaN]),50,0).inside)
 assert.ok(!R.reference(points([49,50]),50,.4).inside)
 assert.throws(()=>R.reference(points([NaN]),50,0))
+const raw=[{s:'<A>',c:'X',b:'1',file:'private.csv',a:x},{s:'B',c:'Y',b:'2',a:y}]
+const reports=R.batch(raw,{internal:false,meta:{operatorName:'HIDDEN'},demo:true})
+assert.equal(Object.keys(reports).length,2)
+const report=reports['sample-0001.html']
+assert.ok(report.includes('&lt;A&gt;')&&report.includes('模拟示例')&&report.includes('3 / 4'))
+assert.ok(!report.includes('private.csv')&&!report.includes('HIDDEN'))
+assert.ok(R.batch(raw,{internal:true,meta:{}})['sample-0001.html'].includes('private.csv'))

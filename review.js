@@ -165,6 +165,79 @@ globalThis.Review=(()=>{
   }
  })
 
+ function versions(action,key,value){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('thickness-review-versions',1)
+   req.onupgradeneeded=()=>req.result.createObjectStore('snapshots')
+   req.onerror=()=>reject(req.error)
+   req.onsuccess=()=>{
+    const db=req.result,tx=db.transaction('snapshots','readwrite'),store=tx.objectStore('snapshots')
+    let result
+    tx.oncomplete=()=>{db.close();resolve(result)}
+    tx.onabort=()=>{db.close();reject(tx.error||Error('快照已满，请先删除旧版本'))}
+    if(action==='put'){
+     const count=store.count()
+     count.onsuccess=()=>{if(count.result>=5)tx.abort();else store.add(value,key)}
+    }else{
+     const job=action==='list'?store.getAllKeys():action==='get'?store.get(key):store.delete(key)
+     job.onsuccess=()=>{result=job.result}
+    }
+   }
+  })
+ }
+ async function listVersions(stamp){
+  const keys=await versions('list')
+  if(epoch!==stamp)return
+  status.textContent='此浏览器已存 '+keys.length+' / 5 个测厚工程快照。清除网站数据会丢失，请另存项目文件。'
+  for(const key of keys.reverse()){
+   const line=document.createElement('p')
+   line.textContent=key+' '
+   for(const action of ['恢复','删除']){
+    const button=document.createElement('button')
+    button.textContent=action
+    button.onclick=async()=>{
+     if(!confirm(action+'快照 '+key+'？'+(action==='恢复'?'将替换当前测厚工程，请先保存。':'')))return
+     try{
+      if(action==='删除'){await versions('delete',key);if(stamp===epoch){clear();await listVersions(epoch)};return}
+      const data=await versions('get',key)
+      if(stamp!==epoch||$('modal').open)return
+      const restored=TP.decode(data,'thickness',validateThicknessProject)
+      restoreThicknessProject(restored)
+      status.textContent='已恢复 '+key+' 并重新计算'
+     }catch(e){status.textContent=e.message}
+    }
+    line.append(button)
+   }
+   out.append(line)
+  }
+ }
+ add('批量摘要与工程版本',`
+ <label>导出所有样品 · 全区间<select id="rvFormat"><option>客户摘要</option><option>工程复核（含来源文件名）</option></select></label>
+ <button id="rvExport">打包 HTML 报告</button>
+ <button id="rvSave">保存本机快照</button><button id="rvList">管理快照</button>`,{
+  rvExport(){
+   const reports=R.batch(raw,{internal:$('rvFormat').selectedIndex===1,demo,meta:StudioTools.meta(),date:new Date().toLocaleString('zh-CN')})
+   const blob=new Blob([zip(reports)],{type:'application/zip'})
+   if(parent!==window&&parent.saveWorkspaceFile)parent.saveWorkspaceFile(blob,'测量摘要.zip')
+   else{
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='测量摘要.zip';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+   }
+   status.textContent='已生成 '+Object.keys(reports).length+' 份全区间摘要，包含原始有限值，不应用选段或离群剔除。'
+  },
+  async rvSave(stamp){
+   if(raw.reduce((n,g)=>n+g.a.length,0)>200000)throw Error('超过 20 万点，请使用保存项目文件')
+   if(!confirm('在本机浏览器保存当前测厚工程？包含测量数据和客户信息，不含临时复核结果。'))return
+   const snapshot=TP.envelope('thickness',thicknessProjectSnapshot())
+   const data=JSON.stringify(snapshot)
+   if(new Blob([data]).size>TP.MAX_BYTES)throw Error('快照过大，请拆分工程')
+   TP.decode(data,'thickness',validateThicknessProject)
+   await versions('put',snapshot.created+' · '+$('sample').value,data)
+   if(stamp===epoch)await listVersions(stamp)
+  },
+  rvList:listVersions
+ })
+
  refresh()
  return {refresh}
 })()

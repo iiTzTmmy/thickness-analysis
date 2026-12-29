@@ -89,5 +89,38 @@ api.reference=function(a,nom,tol){
  return {...s,error,relative:100*error/nom,inside:s.mean>=nom-tol&&s.mean<=nom+tol}
 }
 
+api.batch=function(raw,{internal,demo,meta,date}){
+ const escape=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(8)):'—'
+ const samples=new Map(),files={}
+ for(const g of raw){
+  if(!samples.has(g.s))samples.set(g.s,[])
+  samples.get(g.s).push(g)
+ }
+ if(samples.size>1000)throw Error('超过 1000 个样品，请分批导出')
+ let index=0
+ for(const [name,sets] of samples){
+  let missing=0,short=0
+  const rows=sets.map(g=>{
+   const d=api.summary(g.a)
+   missing+=g.a.length-d.n
+   if(d.n<2)short++
+   const fields=[g.c,g.b,d.n+' / '+g.a.length,...[d.mean,d.sd,d.min,d.max,d.ttv].map(fmt)]
+   if(internal)fields.push(g.file||'—',d.first??'—',d.last??'—')
+   return '<tr>'+fields.map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>'
+  })
+  const labels=['通道','批次','有效 / 总数','均值','样本 SD','最小','最大','极差']
+  if(internal)labels.push('来源文件','最小点序号','最大点序号')
+  const title=(demo?'【模拟示例】':'')+name+' · '+(internal?'工程复核':'测量摘要')
+  files['sample-'+String(++index).padStart(4,'0')+'.html']=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title>
+  <style>body{font:16px/1.7 sans-serif;margin:5%;color:#183957}h1{border-bottom:3px solid #226ae2}table{border-collapse:collapse;width:100%}td,th{padding:8px;border:1px solid #d8e3ed}th{background:#edf6ff}div{overflow:auto}p{overflow-wrap:anywhere}</style>
+  <h1>${escape(title)}</h1><p>${[date,meta.customer,meta.device,meta.sensor,internal?meta.operatorName:''].filter(Boolean).map(escape).join(' · ')}</p>
+  <p>全区间原始有限值，含统计离群点，未应用工作区选段及剔除规则。单位 μm，按通道和批次独立统计。</p>
+  <div><table><tr>${labels.map(v=>'<th>'+v+'</th>').join('')}</tr>${rows.join('')}</table></div>
+  <h2>复核提示</h2><p>共 ${sets.length} 组，排除无效读数 ${missing} 个，少于两个有效点的组数为 ${short}。${missing||short?'请检查信号、量程和原文件后复测。':'各组均有足够读数计算样本标准差。'}本摘要不作合格判定。</p></html>`
+ }
+ return files
+}
+
 if(typeof module==='object')module.exports=api;else root.ReviewCore=api
 })(globalThis)
