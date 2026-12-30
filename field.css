@@ -146,3 +146,28 @@ html[data-workspace-module="thickness"] #quality{
 }
 html[data-workspace-module="thickness"] #quality:empty{display:none}
 html[data-workspace-module="thickness"] #stats .row{color:#43597a;font-weight:600}
+
+/* ui19 简化：次要操作收进「更多操作」菜单，首屏只留导入/导出与筛选。 */
+.more-menu{position:relative}
+.more-menu>summary{
+  list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;
+  padding:7px 13px;border:1px solid var(--ui-input);border-radius:8px;background:#fff;
+  font-size:13px;font-weight:600;color:var(--ui-text);cursor:pointer;white-space:nowrap;
+}
+.more-menu>summary::-webkit-details-marker{display:none}
+.more-menu>summary::after{content:"▾";color:#637892;font-size:11px}
+.more-menu>summary:hover{border-color:var(--ui-primary);color:var(--ui-primary);background:var(--ui-blue-soft)}
+.more-menu[open]>summary{border-color:var(--ui-primary);color:var(--ui-primary);background:var(--ui-blue-soft)}
+.more-menu-list{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:168px;
+  display:grid;gap:2px;padding:6px;background:#fff;border:1px solid var(--ui-line);
+  border-radius:11px;box-shadow:0 14px 34px #16345122;
+}
+html[data-workspace-module="thickness"] .more-menu-list button{
+  justify-content:flex-start;border:0!important;background:none!important;box-shadow:none;
+  padding:8px 11px;min-height:38px;border-radius:7px;font-size:13.5px;text-align:left;
+}
+html[data-workspace-module="thickness"] .more-menu-list button:hover{background:#eef4ff!important;color:var(--ui-primary)}
+#zone label{white-space:nowrap}
+#guide{color:#7a8ca3}
+@media(max-width:760px){#guide{display:none}}

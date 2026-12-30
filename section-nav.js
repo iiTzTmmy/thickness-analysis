@@ -7,6 +7,12 @@
  if(jump)header.after(jump)
  const bar=jump||header
  const buttons=Array.from(bar.querySelectorAll('[data-go]'))
+ // 「更多操作」菜单点选后自动收起，点菜单外也收起。
+ const menu=document.querySelector?.('.more-menu')
+ if(menu?.addEventListener){
+  menu.addEventListener('click',e=>{if(e.target.closest?.('button'))menu.open=false})
+  document.addEventListener('click',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false})
+ }
  const sections=buttons.map(b=>document.getElementById(b.dataset.go))
  let scheduled=false
  function update(){

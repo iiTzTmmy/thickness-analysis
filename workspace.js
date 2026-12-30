@@ -53,9 +53,7 @@
     if(recent&&recent.id!==quick?.id){const link=$('recentModule');link.href='#'+recent.id;link.textContent='继续：'+recent.name}
   }catch{}
   $('backOverview').onclick=()=>location.hash='overview';
-  let filter='all';
-  const filters=[['all','全部模块'],['pinned','常用'],...(modules.some(m=>m.status!=='ready')?[['ready','已上线'],['planned','待接入']]:[]),...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];
-  for(const [value,label] of filters){let b=el('button','filter',label);b.type='button';b.dataset.filter=value;b.setAttribute('aria-pressed',String(value===filter));b.onclick=()=>{filter=value;for(const x of $('filterBar').children)x.setAttribute('aria-pressed',String(x.dataset.filter===filter));renderCatalog()};$('filterBar').append(b)}
+  // 模块只有六个：只保留搜索，常用模块靠星标置顶，不再叠加分类筛选行。
   const descriptions={
     thickness:'分段测厚、核对公差与标定结果，导出测试报告。',
     flatness:'拟合基准平面，在三维点云上定位高低偏差。',
@@ -78,16 +76,14 @@
       try{localStorage.setItem(pinKey,JSON.stringify([...pinned]))}catch{}
       renderCatalog()
       const same=$('catalog').querySelector('[data-pin="'+m.id+'"]')
-      ;(same||$('filterBar').querySelector('[aria-pressed=true]')).focus({preventScroll:true})
+      ;(same||$('search')).focus({preventScroll:true})
     }
     meta.append(badge,el('h3','',m.name),pin)
     const action=el('div','card-action'),link=el('a','',m.status==='ready'?'进入分析 →':'查看规划 →')
     link.href='#'+m.id
     link.setAttribute('aria-label',(m.status==='ready'?'进入分析：':'查看规划：')+m.name)
     action.append(el('span','',m.group),link)
-    const tags=el('div','card-tags')
-    for(const tag of (m.tags||[]).slice(0,3))tags.append(el('span','',tag))
-    c.append(meta,el('p','',descriptions[m.id]||m.description),tags,action)
+    c.append(meta,el('p','',descriptions[m.id]||m.description),action)
     return c
   }
   const aliases={
@@ -102,16 +98,16 @@
     const terms=$('search').value.trim().toLowerCase().split(/\s+/)
     const list=modules.filter(m=>{
       const haystack=[m.id,m.name,m.group,m.description,aliases[m.id],...(m.tags||[])].join(' ').toLowerCase()
-      return (filter==='all'||filter==='pinned'&&pinned.has(m.id)||m.status===filter||m.group===filter)&&terms.every(term=>haystack.includes(term))
+      return terms.every(term=>haystack.includes(term))
     })
     const box=$('catalog')
     list.sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id)))
     $('moduleCount').textContent=list.length===modules.length?modules.length+' 个模块':'显示 '+list.length+' / '+modules.length
     box.replaceChildren(...list.map(card))
     if(!list.length){
-      const reset=el('button','filter','清除筛选')
-      reset.onclick=()=>{$('search').value='';$('filterBar').firstElementChild.click();$('search').focus()}
-      const empty=el('div','empty',filter==='pinned'&&!pinned.size?'点击模块右上角的星标，即可添加常用模块。 ':'没有匹配的模块。 ')
+      const reset=el('button','filter','清除搜索')
+      reset.onclick=()=>{$('search').value='';renderCatalog();$('search').focus()}
+      const empty=el('div','empty','没有匹配的模块。 ')
       empty.append(reset);box.append(empty)
     }
   }

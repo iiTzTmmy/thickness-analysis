@@ -33,7 +33,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 .measurement-meter span{flex:1 1 220px;min-width:0}
 .measurement-meter progress{accent-color:#2465ef;max-width:100%}
 </style><link rel="stylesheet" href="../../module-theme.css?v=ui17"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
-<link rel="stylesheet" href="../../field.css?v=ui18"><link rel="stylesheet" href="../../review.css?v=19"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button class=plain title="使用说明" onclick="help()" aria-label="使用说明" data-i="help">使用说明</button><span class=divider></span><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
+<link rel="stylesheet" href="../../field.css?v=ui19"><link rel="stylesheet" href="../../review.css?v=19"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
 <div class="jump" role="group" aria-label="测厚分区">
  <button data-go="dataStart">数据与图表</button>
  <button data-go="review">测量复核</button>
@@ -45,16 +45,18 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
  <button data-go="readings">测量明细</button>
 </div></header>
 <main>
-<div class="row data-actions" id="dataStart"><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button>
-<button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,.gz,.jsonl.gz,application/json,application/gzip"></div>
+<div class="row data-actions" id="dataStart"><span id=source class=tag></span><div class=grow></div><details class="more-menu"><summary>更多操作</summary><div class="more-menu-list">
+<button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button>
+<button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button>
+<button onclick="manage()" data-i="files">数据管理</button><button title="使用说明" onclick="help()" data-i="help">使用说明</button>
+</div></details><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,.gz,.jsonl.gz,application/json,application/gzip"></div>
 <small id="projectStatus" role="status" aria-live="polite"></small>
 <details class="project-options"><summary>本地项目与草稿</summary><div class="row"><small>手动保存为本地文件，恢复时重新计算。项目保存映射读数和复核参数，请保留原 CSV。恢复后请重新核对固定测点、两路同步和偏移。</small><label class="inline"><input type="checkbox" id="autoDraft">本机自动草稿</label><button id="recover">恢复草稿</button><button id="forget">清除草稿</button><small id="draftState" role="status">默认关闭，仅限本浏览器，最多 20 万点。</small></div></details>
-<div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label><button class=plain onclick="manage()" data-i="files">数据管理</button></div>
+<div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label></div>
 <div class=metrics id=stats></div><div id="measurementWarning" class="measurement-warning" role="status" hidden></div><div id=quality class="box" style="padding:12px 18px;font-size:14px;color:#526883" role=status></div>
 <div id="excludedNotice" hidden><span role="status" id="excludedSummary"></span><button id="inspectExcluded">复核剔除点</button></div>
 <section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain aria-label="全屏切换" data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
-<div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><button id=inspect></button></div>
-<div class=row style="margin-top:12px"><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点（仅曲线）</label><span class=grow></span><small id=guide>横向拖选曲线，按原始序号重新统计</small></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
+<div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点</label><small id=guide>横向拖选曲线选区间</small><button id=inspect></button></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
 <details id="review" class="box pro">
 <summary>测量复核　<small id="rvScope"></small></summary>
 <p>使用当前区间的原始有限读数，含统计离群点。复核结果不修改原始数据。</p>
@@ -142,5 +144,5 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
 <input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
 <div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=20"></script><script src="../../field-core.js?v=20"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=20"></script><script src="../../review-core.js?v=20"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=20"></script><script src="../../section-nav.js?v=ui18"></script></html>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=14"></script><script src="../../studio-tools.js?v=20"></script><script src="../../field-core.js?v=20"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=20"></script><script src="../../review-core.js?v=20"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=20"></script><script src="../../section-nav.js?v=ui19"></script></html>
 
