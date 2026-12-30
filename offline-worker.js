@@ -1,12 +1,12 @@
 // Explicit opt-in. Only precache static assets under this project scope.
 const prefix='workbench:'+self.registration.scope+':'
-const version=prefix+'21'
+const version=prefix+'22'
 const assets=[
  './','index.html','probe.svg','workspace.css?v=ui17','modules.js?v=field15','workspace.js?v=ui17',
  'offline.js?v=15','workbench.webmanifest','module-theme.css?v=ui17',
  'project-file.js?v=1','project-file.js?v=20','project-profile.js?v=1','module-import.js?v=1','thickness-conclusion.js?v=1',
  'measurement-input.js?v=20','measurement-worker.js?v=20','app.js?v=20','review-core.js?v=20','review-worker.js?v=20','review-plot.js?v=20','review.js?v=20','review.css?v=19','export.js?v=20',
- 'signal-analysis.js?v=14','studio-tools.js?v=20','field.css?v=ui18','section-nav.js?v=ui17','field-core.js?v=20',
+ 'signal-analysis.js?v=14','studio-tools.js?v=20','field.css?v=ui18','section-nav.js?v=ui18','field-core.js?v=20',
  'field-lab.js?v=20','field-report.js?v=20','field-template.pptx?v=15',
  ...['thickness','flatness','data-dashboard','step','roughness','repeatability'].map(m=>'modules/'+m+'/index.html'),
  'modules/repeatability/repeatability-core.js?v=20','modules/repeatability/repeatability.js?v=20',
