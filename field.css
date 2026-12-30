@@ -121,3 +121,28 @@ html[data-workspace-module="thickness"] #stats article:first-child{background:#e
  #readings form button,#detail button.trace-point{min-height:40px}
  #readingKey,#readingNumber{flex:1 1 42%;min-width:0}
 }
+
+/* ui17：工作台内滚动时只固定章节导航，标题行随页面滚走，给图表让出纵向空间。
+   独立打开时仍保留完整标题栏（导入/导出常驻）。 */
+html[data-workspace-module="thickness"].in-workbench header{display:contents}
+html[data-workspace-module="thickness"].in-workbench header nav{
+  background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:var(--ui-radius);
+  box-shadow:0 2px 8px #16345108;padding:7px 14px;min-height:50px;
+}
+html[data-workspace-module="thickness"].in-workbench .jump{
+  position:sticky;top:6px;z-index:6;margin-top:8px;padding:0 8px;
+  background:#fffffff2;backdrop-filter:blur(6px);
+  border:1px solid var(--ui-line);border-radius:10px;box-shadow:0 4px 16px #16345112;
+}
+html[data-workspace-module="thickness"].in-workbench .jump button[data-go]{min-height:36px;padding:6px 11px}
+@media(max-width:620px){
+  html[data-workspace-module="thickness"].in-workbench .jump{top:4px;margin-top:6px}
+  html[data-workspace-module="thickness"].in-workbench .jump button[data-go]{min-height:40px;padding:8px 10px}
+}
+/* 数据质量/限值状态是关键结论，不再用灰色脚注呈现。 */
+html[data-workspace-module="thickness"] #quality{
+  background:#eef4ff;border:1px solid #d3e2fb;border-left:4px solid var(--ui-primary);
+  border-radius:9px;padding:9px 13px!important;color:#2c4a73;font-size:13.5px!important;
+}
+html[data-workspace-module="thickness"] #quality:empty{display:none}
+html[data-workspace-module="thickness"] #stats .row{color:#43597a;font-weight:600}
