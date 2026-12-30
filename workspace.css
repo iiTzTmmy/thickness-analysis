@@ -189,3 +189,121 @@ footer{color:#607894}
  #moduleView:has(.module-frame:not([hidden])) .module-frame{height:calc(100dvh - 168px)}
  body.nav-collapsed #moduleView .module-frame:not([hidden]),body.expanded #moduleView .module-frame:not([hidden]){height:calc(100dvh - 108px)}
 }
+
+/* ui17：统一视觉令牌、压缩模块页顶栏、卡片标签与触控/对比度优化。仅界面层，不改模块计算。 */
+:root{--blue:#1858d8;--blue-hover:#1248b3;--ink:#132945;--muted:#4f6580;--line:#d8e2ef;--surface:#fff;--radius:14px;font-family:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+body{background:#f4f7fb;color:var(--ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:#c9ddff;color:#0f2c5c}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}
+.sidebar nav,.filters,#openTabs{scrollbar-width:thin;scrollbar-color:#b9c9de transparent}
+.sidebar nav{scrollbar-color:#3a5578 transparent}
+
+/* 侧栏：当前项指示条、分组与页脚对比度 */
+.brand small{color:#a9bcd4}
+.side-caption,.nav-group{color:#93a9c4;font-size:11.5px;letter-spacing:.08em}
+.nav-item{position:relative;min-height:42px;transition:background .15s,color .15s,transform .15s}
+.nav-item[aria-current="page"]::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:#3ddbb9}
+.nav-item:focus-visible{outline-color:#8fc7ff;outline-offset:-2px}
+.sidebar-footer small{color:#b7c6da;font-size:12px}
+.side-state{color:#a9bcd4;font-size:11px}
+
+/* 顶栏：本地处理状态做成明确的状态徽标 */
+.topbar{box-shadow:0 1px 0 #13294506}
+.crumb a:hover{color:var(--blue)}
+.live-status{background:#e7f6ef;color:#12684a;border:1px solid #cdeadd;border-radius:999px;padding:4px 10px;font-weight:600}
+.live-status i{background:#159a6c;box-shadow:0 0 0 3px #159a6c22}
+.text-link{font-weight:600;padding:6px 4px}
+.text-link:hover{text-decoration:underline;text-underline-offset:3px}
+.sidebar-toggle{min-height:38px;min-width:38px}
+
+/* 首页 Hero：更紧凑，次按钮回到上次模块 */
+.launch{padding:20px 26px 18px;border-radius:18px;box-shadow:0 10px 28px #102e5726}
+.launch h1{font-size:clamp(23px,2vw,30px)}
+.launch p{max-width:560px;margin:6px 0 14px}
+.launch-actions>*{min-height:42px;display:inline-flex;align-items:center;justify-content:center}
+.launch .primary{box-shadow:0 4px 14px #0000002e}
+#surfaceArt{opacity:.85}
+
+/* 搜索与筛选：同一视觉行高，筛选改胶囊 */
+.catalog-heading{margin:20px 0 10px}
+.catalog-heading h2{font-size:20px}
+#moduleCount{background:#e8eef7;color:#43597a;border-radius:999px;padding:2px 9px;font-size:12.5px;vertical-align:2px}
+.search{min-height:44px;border-radius:10px}
+.search kbd{color:#5a6f8c;font-size:12px}
+.filters{margin-bottom:14px}
+.filters button{min-height:38px;padding:7px 15px;border-radius:999px;border:1px solid transparent}
+.filters button[aria-pressed="true"]{border-color:#b9d0ff;box-shadow:inset 0 0 0 1px #b9d0ff66}
+
+/* 模块卡：能力标签、色调顶边、整卡可点反馈 */
+.catalog{gap:14px}
+.module-card{border-radius:16px;padding:18px 19px 15px;gap:11px;cursor:pointer;overflow:hidden;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.module-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:#b9d0ff}
+.module-card.tone-teal::before,.module-card.tone-green::before{background:#5ec9ae}
+.module-card.tone-violet::before{background:#b49ae8}
+.module-card.tone-amber::before{background:#eec27a}
+.module-card.tone-slate::before{background:#a7b8cc}
+.module-card.ready:hover{transform:translateY(-2px);border-color:#9dbcf5;box-shadow:0 12px 26px #19376814}
+.module-card:focus-within{outline:3px solid #7aa7ff;outline-offset:2px}
+.module-card p{color:#43597a}
+.card-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.card-tags span{background:#f0f4fa;color:#4c617e;border:1px solid #e2eaf4;border-radius:6px;padding:2.5px 8px;font-size:12px;line-height:1.5;white-space:nowrap}
+.card-action{margin-top:0;color:#4c617e}
+.card-action a{font-size:13.5px}
+.module-card.ready:hover .card-action a{color:var(--blue-hover);text-decoration:underline;text-underline-offset:3px}
+.pin{width:40px;height:40px;color:#6d82a0}
+.pin:hover{color:#8a5f0d}
+.status.ready{background:#e2f4ea;color:#12684a}
+.status{color:#4c617e}
+.empty{border-radius:14px;line-height:1.7}
+.empty .filter{margin-left:6px;min-height:38px;border-radius:999px}
+
+/* 离线入口：独立成条，不再像卡片附属按钮 */
+.offline-line{background:#fff;border:1px dashed #c3d2e6;border-radius:14px;padding:12px 16px;margin:16px 0 4px}
+.offline-line small{color:#43597a}
+#offlineBtn{min-height:38px;border-radius:999px;padding-inline:15px}
+footer{color:#526886}
+
+/* 模块页：顶栏与标签行变薄，把纵向空间还给图表 */
+@media(min-width:721px){
+  body:has(#moduleView .module-frame:not([hidden])) .topbar{height:50px}
+  body:has(#moduleView .module-frame:not([hidden])) #openTabs{top:50px;padding-block:4px}
+  body:has(#moduleView .module-frame:not([hidden])) main{padding-top:8px;padding-bottom:8px}
+}
+.open-tab{min-height:36px;border-radius:9px}
+#openTabs .tab-link{padding:7px 6px 7px 12px}
+.tab-close{width:32px;height:32px;border-radius:7px;color:#637892}
+#focusMode{min-height:36px;border-radius:999px;padding-inline:13px}
+
+@media(max-width:720px){
+  .sidebar{padding:8px 10px 6px}
+  .brand{padding-bottom:7px}
+  .brand img{width:26px;height:26px}
+  .brand strong{font-size:15.5px}
+  .nav-item{min-height:38px;padding:7px 10px}
+  .nav-item[aria-current="page"]::before{display:none}
+  .topbar{height:46px}
+  .sidebar-toggle{min-height:38px;min-width:38px}
+  .launch{padding:17px 16px 15px}
+  .launch p{max-width:none}
+  .launch-actions{display:flex}
+  .launch-actions>*{flex:1;padding-inline:10px}
+  .search{min-height:46px}
+  .filters button{min-height:40px}
+  .module-card{padding:15px 15px 13px}
+  .pin{width:42px;height:42px}
+  .offline-line{padding:11px 13px}
+  #moduleView:has(.module-frame:not([hidden])) .module-frame{height:calc(100dvh - 156px)}
+  body.nav-collapsed #moduleView .module-frame:not([hidden]),body.expanded #moduleView .module-frame:not([hidden]){height:calc(100dvh - 100px)}
+}
+@media(max-width:560px){.catalog{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+  .module-card,.nav-item{transition:none}
+  .module-card.ready:hover{transform:none}
+}
+@media print{
+  .sidebar,.topbar,#openTabs,.filters,.offline-line,.pin,footer{display:none!important}
+  .shell{grid-template-columns:1fr}
+  main{padding:0}
+  .launch{box-shadow:none}
+  .module-card{break-inside:avoid}
+}

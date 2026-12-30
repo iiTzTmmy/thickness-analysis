@@ -148,3 +148,33 @@ html[data-workspace-module="data-dashboard"]:not(.in-workbench) body{padding:16p
 .measurement-drop-message{color:#995915;background:#fff4df;border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0;overflow-wrap:anywhere}
 .measurement-drop-overlay{position:fixed;inset:12px;z-index:9999;display:grid;place-items:center;border:3px dashed #2465ef;border-radius:14px;background:#eaf1fff2;color:#184fb5;font-size:clamp(18px,3vw,30px);font-weight:700;pointer-events:none}
 .measurement-drop-overlay[hidden],.measurement-drop-message[hidden]{display:none!important}
+
+/* ui17：与工作台外壳统一令牌；控件高度、表格粘性表头、弹窗与触控优化。 */
+html[data-workspace-module]{
+  --ui-primary:#1858d8;--ui-primary-hover:#1248b3;--ui-muted:#4f6580;
+  --ui-line:#d8e2ef;--ui-input:#b9c9de;--ui-text:#16283f;
+}
+html[data-workspace-module] body{
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+html[data-workspace-module] ::selection{background:#c9ddff;color:#0f2c5c}
+html[data-workspace-module] :is(.scroll,.tblwrap,.table-wrap){scrollbar-width:thin;scrollbar-color:#b9c9de transparent}
+html[data-workspace-module] :is(button:not(.row-link):not(.search-clear):not(.card-menu-btn):not(.card-collapse-btn):not(.delete-row):not(.del-row):not(.row-del),.tool-btn){min-height:36px}
+html[data-workspace-module] :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]),select,textarea){min-height:36px}
+html[data-workspace-module] :is(input,select,textarea):focus{border-color:var(--ui-primary)}
+html[data-workspace-module] a{color:var(--ui-primary)}
+html[data-workspace-module] a:hover{text-decoration:underline;text-underline-offset:3px}
+html[data-workspace-module] :is(.scroll,.tblwrap,.table-wrap) th{position:sticky;top:0;z-index:1}
+html[data-workspace-module] tbody tr:hover{background:#f4f8ff}
+html[data-workspace-module] details>summary{cursor:pointer;min-height:36px}
+html[data-workspace-module] details>summary:focus-visible{outline:3px solid #7aa7ff;outline-offset:2px;border-radius:6px}
+html[data-workspace-module] dialog::backdrop{background:rgba(13,30,55,.45);backdrop-filter:blur(2px)}
+html[data-workspace-module] .tag{font-weight:650}
+@media(max-width:640px){
+  html[data-workspace-module] :is(button:not(.row-link):not(.search-clear):not(.card-menu-btn):not(.card-collapse-btn):not(.delete-row):not(.del-row):not(.row-del),.tool-btn){min-height:38px}
+  html[data-workspace-module] :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]),select){min-height:38px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-workspace-module] :is(button,.tool-btn,.card,.stat-box){transition:none!important}
+}

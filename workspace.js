@@ -46,6 +46,12 @@
     if(Array.isArray(saved))pinned=new Set(saved.filter(id=>ids.has(id)))
   }catch{}
   const quick=modules.find(m=>m.id==='thickness'&&m.status==='ready')||modules.find(m=>m.status==='ready');$('quickStart').hidden=!quick;if(quick){$('quickStart').textContent='开始'+quick.name;$('quickStart').onclick=()=>location.hash=quick.id}
+  // 首页次按钮优先回到上次打开的模块；没有记录时保留默认入口。
+  const recentKey='measurement-workspace:recent-module';
+  try{
+    const recent=modules.find(m=>m.id===localStorage.getItem(recentKey)&&m.status==='ready');
+    if(recent&&recent.id!==quick?.id){const link=$('recentModule');link.href='#'+recent.id;link.textContent='继续：'+recent.name}
+  }catch{}
   $('backOverview').onclick=()=>location.hash='overview';
   let filter='all';
   const filters=[['all','全部模块'],['pinned','常用'],...(modules.some(m=>m.status!=='ready')?[['ready','已上线'],['planned','待接入']]:[]),...Array.from(new Set(modules.map(m=>m.group)),g=>[g,g])];
@@ -59,7 +65,7 @@
     'data-dashboard':'查看、编辑多组 CSV，按坐标搜索和分组导出。'
   }
   function card(m){
-    const c=el('article','module-card '+m.status),meta=el('div','card-meta')
+    const c=el('article','module-card '+m.status+' tone-'+(m.tone||'blue')),meta=el('div','card-meta')
     const badge=el('div','module-icon '+m.tone),pin=el('button','pin')
     badge.append(icon(m.icon))
     const chosen=pinned.has(m.id)
@@ -79,7 +85,9 @@
     link.href='#'+m.id
     link.setAttribute('aria-label',(m.status==='ready'?'进入分析：':'查看规划：')+m.name)
     action.append(el('span','',m.group),link)
-    c.append(meta,el('p','',descriptions[m.id]||m.description),action)
+    const tags=el('div','card-tags')
+    for(const tag of (m.tags||[]).slice(0,3))tags.append(el('span','',tag))
+    c.append(meta,el('p','',descriptions[m.id]||m.description),tags,action)
     return c
   }
   const aliases={
@@ -98,7 +106,7 @@
     })
     const box=$('catalog')
     list.sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id)))
-    $('moduleCount').textContent=list.length+' / '+modules.length
+    $('moduleCount').textContent=list.length===modules.length?modules.length+' 个模块':'显示 '+list.length+' / '+modules.length
     box.replaceChildren(...list.map(card))
     if(!list.length){
       const reset=el('button','filter','清除筛选')
@@ -208,7 +216,7 @@
     $('overview').hidden=!!m;$('moduleView').hidden=!m;$('openDirect').hidden=!m||m.status!=='ready';$('currentCrumb').textContent=m?m.name:'总览';document.title=m?m.name+' · 数据分析工作台':'数据分析工作台';for(const a of nav.querySelectorAll('[data-route]')){if(a.dataset.route===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
     for(const [key,f] of frames){f.hidden=key!==id||m?.status!=='ready'}
     if(m){$('moduleGroup').textContent=m.group;$('moduleTitle').textContent=m.name;$('moduleDescription').textContent=m.description;$('moduleStatus').textContent=statusText(m);$('moduleStatus').className='status '+m.status;$('reservedPanel').hidden=m.status==='ready';
-      if(m.status==='ready'){const frame=getFrame(m);frame.hidden=false;$('openDirect').href=m.entry}
+      if(m.status==='ready'){const frame=getFrame(m);frame.hidden=false;$('openDirect').href=m.entry;try{localStorage.setItem(recentKey,m.id)}catch{}}
       else {$('reservedIcon').className='module-icon '+m.tone;$('reservedIcon').replaceChildren(icon(m.icon))}
     }
     $('focusMode').hidden=m?.status!=='ready'
