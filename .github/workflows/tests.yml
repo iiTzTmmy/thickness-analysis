@@ -1,0 +1,19 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run regression tests
+        run: |
+          for t in tests/*.cjs modules/roughness/test-roughness.cjs modules/step/regression.cjs; do
+            echo "== $t"
+            node "$t"
+          done
