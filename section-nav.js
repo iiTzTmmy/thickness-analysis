@@ -2,8 +2,11 @@
 (()=>{
  const header=document.querySelector('header')
  // 工作台内只有章节导航条固定在顶部，定位偏移按它计算；无此条时退回整个标题栏。
- const bar=(document.documentElement.classList?.contains('in-workbench')&&header.querySelector?.('.jump'))||header
- const buttons=Array.from(header.querySelectorAll('[data-go]'))
+ // 导航条须移出 display:contents 的标题栏，否则粘性定位被标题栏高度限制、会随页面滚走。
+ const jump=document.documentElement.classList?.contains('in-workbench')?header.querySelector?.('.jump'):null
+ if(jump)header.after(jump)
+ const bar=jump||header
+ const buttons=Array.from(bar.querySelectorAll('[data-go]'))
  const sections=buttons.map(b=>document.getElementById(b.dataset.go))
  let scheduled=false
  function update(){
