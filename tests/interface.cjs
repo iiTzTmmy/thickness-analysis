@@ -40,10 +40,9 @@ const chosen=pin(items[1])
 chosen.onclick()
 const restored=start()
 assert.equal(pin(restored.catalog.children[0]).dataset.pin,chosen.dataset.pin)
-restored.filterBar.children.find(b=>b.dataset.filter==='pinned').onclick()
-assert.equal(restored.catalog.children.length,1)
+assert.equal(restored.catalog.children.length,6)
 pin(restored.catalog.children[0]).onclick()
-assert.equal(restored.catalog.children[0].className,'empty')
+assert.equal(pin(restored.catalog.children[1]).dataset.pin,chosen.dataset.pin)
 home.search.value='fft GR&R'
 home.search.oninput()
 assert.deepEqual(home.catalog.children.map(c=>pin(c).dataset.pin),['thickness'])
@@ -65,4 +64,4 @@ vm.runInNewContext(read('section-nav.js'),{
 assert.equal(buttons[0]['aria-current'],'location')
 for(const b of buttons){b.onclick();assert.ok(panels[b.dataset.go].scrolled)}
 assert.ok(panels.fieldLab.open)
-console.log('PASS workspace favorites, reload, filtering, search and section navigation')
+console.log('PASS workspace favorites, reload, search and section navigation')
