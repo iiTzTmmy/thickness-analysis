@@ -114,7 +114,7 @@ $('excludedNotice').hidden=!excludedOver
 $('excludedSummary').textContent=excludedOver?'另有 '+total(excludedOver)+' 个被剔除的读数超出厚度限值，未计入合格性统计。请核对原始记录。':''
 $('result').textContent=t.n?(interval?scopeLabel()+'，':'')+'分析 '+means.length+' 批'+(means.length<groups.length?'（另有 '+(groups.length-means.length)+' 批无有效点）':'')+'，纳入 '+total(t.n)+' 点，平均厚度 '+f(t.m)+' μm，范围 '+f(t.min)+' 至 '+f(t.max)+' μm。\n'+(means.length>1?'动态重复性（'+config.dyn+'）为 '+f(dyn)+' μm。':'至少需要两次有效测量才能计算动态重复性。')+(config.low===''&&config.high===''?'未设置厚度限值，暂不判定合格性。':'纳入统计的测点中有 '+o+' 个超出厚度限值，限内比例 '+(100*(t.n-o)/t.n).toFixed(2)+'%；未纳入 '+(invalid+filtered)+' 点不作合格判定。'):'没有有效测点，请核对数据列或分析参数。'
 $('quality').textContent=scopeLabel()+'　｜　总测点 '+total(all.length)+'　｜　纳入 '+total(t.n)+' ('+(all.length?(100*t.n/all.length).toFixed(1):'0')+'%)　｜　无效值 '+total(invalid)+'　｜　统计离群剔除 '+total(filtered)+'　｜　异常保留 '+total(bad-invalid-filtered)+(limited()?'　｜　纳入点超限 '+total(o)+'　｜　剔除点越限 '+total(excludedOver):'');$('foot').textContent=scopeLabel()+' · 合并测点波动 '+config.rep+'（包含样品形貌） · 批次均值动态重复性 '+config.dyn
-renderTestConclusion();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh();globalThis.Review?.refresh()}
+renderTestConclusion();globalThis.Retest?.reset();resetReadingSearch();details();tab(mode);globalThis.StudioTools?.refresh();globalThis.FieldLab?.refresh();globalThis.Review?.refresh()}
 
 // The report's dedicated 3σ criterion is independent from thickness limits
 // and the user-selected pooled/batch-mean repetition metrics.
@@ -172,8 +172,15 @@ function resetReadingSearch(){
 function indexReadings(only){
   const match=[()=>true,p=>p.bad,p=>p.over,p=>p.invalid,p=>p.use,excludedBeyondLimit][only]
   const query=readingQuery
-  const matches=p=>(!query||p[query.key]===query.number)&&match(p)
   const starts=[]
+  // A retest run is a contiguous slice in one analysed batch, even when
+  // several files have identical point numbers and physical source rows.
+  if(query?.group){
+    const j=groups.indexOf(query.group),n=j<0?0:query.n
+    for(let k=0;k<n;k+=100)starts.push([j,query.start+k])
+    return {groups,only,query,matches:()=>true,starts,n}
+  }
+  const matches=p=>(!query||p[query.key]===query.number)&&match(p)
   let n=0
   groups.forEach((g,j)=>{
     // Unfiltered pages can be indexed without walking every reading.
@@ -217,12 +224,23 @@ function details(){
   }else rows.push([(only===2||only===5)&&!limited()?'请先设置厚度限值':'当前区间和筛选条件下没有匹配测点'])
   $('detail').innerHTML=table(rows)
   $('detail').scrollTop=0
+  $('openRetest').textContent=readingQuery?.group?'返回复测清单':'复测清单'
   $('page').textContent=(readingQuery?readingQuery.label+' '+readingQuery.number+' · ':'')+total(n)+' 点 · '+(pg+1)+' / '+limit
   $('prev').disabled=!pg
   $('next').disabled=pg>=limit-1
   $('pageNumber').max=limit
   $('pageNumber').value=pg+1
   $('pageGo').disabled=limit===1
+}
+function locateRetestRun(group,run){
+  resetReadingSearch()
+  $('show').selectedIndex=0
+  const {first,last,start,n,focus}=run
+  readingQuery={group,start,n,label:group.b+' · 采样点',number:n===1?first.i:first.i+'–'+last.i}
+  const offset=focus.i-first.i
+  pg=Math.floor(offset/100)
+  details()
+  traceReading(offset%100)
 }
 function traceReading(index){
   const item=visibleReadings[index]
@@ -265,7 +283,10 @@ $('pageForm').onsubmit=e=>{
   const page=Number($('pageNumber').value)
   if(Number.isInteger(page)&&page>=1&&page<=Number($('pageNumber').max)){pg=page-1;details()}
 }
-$('prev').onclick=()=>{pg--;details()};$('next').onclick=()=>{pg++;details()};$('show').onchange=()=>{pg=0;details()}
+$('prev').onclick=()=>{pg--;details()};$('next').onclick=()=>{pg++;details()};$('show').onchange=()=>{
+  if(readingQuery?.group)resetReadingSearch()
+  pg=0;details()
+}
 const cv=$('plot'),ctx=cv.getContext('2d');let hover,drag
 function tab(m){mode=m;brush=null;drag=null;$('selection').hidden=true;$('guide').hidden=!!m;cv.style.cursor=m===2?'grab':'crosshair';document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('active',m===i));gridIndex=Math.max(0,Math.min(gridIndex,groups.length-1))
 $('legend').innerHTML=m?'<select id=which aria-label="图形批次">'+options(groups.map(g=>g.b))+'</select><span id=scale></span>':groups.map((g,i)=>'<span><i style="background:'+col(i)+'"></i>'+esc(g.b)+'</span>').join('')+'<span><b style="color:#ef7625">●</b> 异常点</span>'
