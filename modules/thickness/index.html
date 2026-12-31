@@ -94,6 +94,37 @@ body main .pro[open]>summary{margin-bottom:10px}
  #chart .row>.grow{display:none}
  body main .pro>summary small{display:none}
 }
+#retestDialog{width:min(960px,96vw);padding:16px 22px;overflow-wrap:anywhere}
+#retestDialog .row{flex-wrap:wrap;gap:8px;margin:8px 0}
+#retestDialog small{display:block;line-height:1.6}
+#retestFilter{max-width:100%}
+#page{overflow-wrap:anywhere}
+#retestJump:not([hidden]){display:flex;align-items:center;gap:6px}
+#retestNumber{width:84px}
+#retestCount{color:#174d9a;font-weight:600;font-size:14px}
+#retestRows{max-height:46vh;margin:10px 0;scrollbar-gutter:stable}
+#retestRows table{margin:0;text-align:left;white-space:normal}
+#retestRows :is(th,td){padding:8px;text-align:left}
+#retestRows th{background:#f4f7fc;position:sticky;top:0}
+#retestRows td:first-child{max-width:180px}
+#retestRows td:last-child{width:76px}
+#retestRows tr:hover{background:#f4f8ff}
+#retestRows b{font-weight:600;color:#a83816}
+#retestRows p{margin:18px 0;font-size:14px}
+@media(max-width:680px){
+ #retestDialog{padding:8px 12px}
+ #retestRows{max-height:40vh;scrollbar-gutter:auto}
+ #retestRows :is(table,tbody){display:block}
+ #retestRows thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #retestRows tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 0;border-top:1px solid #dee5ef}
+ #retestRows tr td{padding:0;border:none;grid-column:1;max-width:none}
+ #retestRows td:first-child{max-width:none;font-weight:600}
+ #retestRows td:last-child{grid-column:2;grid-row:1/5;width:auto;align-self:center}
+ #retestRows td small{display:inline;margin-left:5px}
+ #retestPaging .grow{display:none}
+ #retestJump{flex-wrap:wrap}
+ #retestNumber{width:72px}
+}
 </style>
 <header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
 <div class="jump" role="group" aria-label="测厚分区">
@@ -194,7 +225,7 @@ body main .pro[open]>summary{margin-bottom:10px}
 <label class="inline confirm-fixed"><input type=checkbox id=conclusionFixed>确认批内为同一固定位置、同工况的连续重复测量（非扫描）</label></div>
 <small id=conclusionStatus role=status></small><p id=result aria-live=polite></p></section></div>
 <details class="box pro" id="evidence"><summary>分批 3σ 判定与证据</summary><div class=row><div class=grow></div><small>比较不受上方重复性显示参数影响</small><button id=copyEvidence>复制证据表</button></div><p class=muted>每一导入映射批次独立统计；未确认固定位置时，仅描述批内测点波动。相邻差仅在确认固定位置连续采样时计算，不跨无效、剔除或不连续序号。原始读数精度与取舍规则仍见数据质量和测量明细。</p><div id=conclusionEvidence class=scroll></div></details>
-<section class=box id="readings"><div class=row><h2>测量明细</h2><div class=grow></div><select id=show aria-label="测点状态"><option>全部测点</option><option>仅异常点</option><option>纳入且超限</option><option>仅无效点</option><option>仅纳入统计</option><option>剔除且原值越限</option></select></div>
+<section class=box id="readings"><div class=row><h2>测量明细</h2><button type="button" id="openRetest" aria-haspopup="dialog">复测清单</button><div class=grow></div><select id=show aria-label="测点状态"><option>全部测点</option><option>仅异常点</option><option>纳入且超限</option><option>仅无效点</option><option>仅纳入统计</option><option>剔除且原值越限</option></select></div>
 <form class="row" id="readingSearch" novalidate>
 <select id="readingKey" aria-label="定位方式"><option>采样点</option><option>源文件起始行</option></select>
 <input id="readingNumber" type="number" min="1" inputmode="numeric" placeholder="输入序号" aria-label="查询序号">
@@ -204,5 +235,18 @@ body main .pro[open]>summary{margin-bottom:10px}
 <form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
 <input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
 <div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=24"></script><script src="../../studio-tools.js?v=24"></script><script src="../../field-core.js?v=25"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=25"></script><script src="../../review-core.js?v=24"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=24"></script><script src="../../section-nav.js?v=ui19"></script></html>
+</main><dialog id=modal></dialog>
+<dialog id="retestDialog" aria-labelledby="retestTitle">
+ <div class="row"><h2 id="retestTitle">复测清单</h2><div class="grow"></div><button id="closeRetest" autofocus>关闭</button></div>
+ <small id="retestScope"></small>
+ <div class="row"><select id="retestFilter" aria-label="复测原因"></select><span id="retestCount" role="status"></span></div>
+ <small id="retestGuide"></small>
+ <div id="retestRows" class="scroll"></div>
+ <div class="row" id="retestPaging">
+ <form id="retestJump" hidden><button type="button" id="retestPrev" aria-label="清单上一页">上一页</button>
+ <input id="retestNumber" aria-label="清单页码" type="number" min="1" inputmode="numeric" required>
+ <small id="retestPage"></small><button id="retestGo">跳页</button><button type="button" id="retestNext" aria-label="清单下一页">下一页</button></form>
+ <div class="grow"></div><button id="retestSave" class="primary">导出内部 CSV</button></div>
+ <small id="retestMessage" role="status"></small>
+</dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=26"></script><script src="../../retest-core.js?v=26"></script><script src="../../retest.js?v=26"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=24"></script><script src="../../studio-tools.js?v=24"></script><script src="../../field-core.js?v=25"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=25"></script><script src="../../review-core.js?v=24"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=24"></script><script src="../../section-nav.js?v=ui19"></script></html>
 

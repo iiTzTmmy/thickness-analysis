@@ -106,3 +106,50 @@ run('applyInterval(3,5)')
 assert.equal(run('readingQuery'),null)
 assert.equal(run('readingPages.n'),6)
 console.log('PASS 100001 readings, page cursors, source rows, duplicate point IDs, trace escaping, unchanged metrics')
+
+// The second batch has the same sample numbers as the first. The worst
+// reading is on the second detail page inside a non-zero analysis slice.
+vm.runInContext(fs.readFileSync('retest-core.js','utf8'),c)
+vm.runInContext(fs.readFileSync('retest.js','utf8'),c)
+node('retestDialog').showModal=function(){this.open=true}
+node('retestDialog').close=function(){this.open=false;this.onclose()}
+node('remove').checked=false
+run(`
+ raw=[0,1].map(j=>({
+   s:'玻璃',c:'通道 1',b:'<批次>'+j,file:'scan-'+j+'.csv',mapping:{physical:true},
+   a:Array.from({length:300},(_,k)=>({i:k+1,row:k+2,id:'<b>001</b>',v:k===260?41:33}))
+ }))
+ filters();applyInterval(85,291)
+`)
+const stats=run('JSON.stringify([metrics,counts,interval])')
+node('openRetest').onclick()
+assert.equal(node('retestCount').textContent,'2 段 · 414 点')
+assert.ok(!node('retestRows').innerHTML.includes('<批次>'))
+assert.ok(!node('retestRows').innerHTML.includes('<b>001</b>'))
+node('retestRows').onclick({target:{closest:()=>({dataset:{run:'1'}})}})
+assert.equal(run('readingPages.n'),207)
+assert.equal(run('pg'),1)
+assert.match(node('readingTrace').innerHTML,/scan-1.csv/)
+assert.match(node('readingTrace').innerHTML,/<mark>261<\/mark>/)
+assert.ok(run('visibleReadings.every(r=>r.g===groups[1])'))
+jump(3)
+assert.equal(run('visibleReadings.length'),7)
+assert.equal(run('visibleReadings.at(-1).k'),206)
+assert.equal(run('groups[1].a[visibleReadings.at(-1).k].i'),291)
+node('show').selectedIndex=2
+node('show').onchange()
+assert.equal(run('readingQuery'),null)
+assert.equal(run('readingPages.n'),414)
+assert.equal(run('JSON.stringify([metrics,counts,interval])'),stats)
+run("config.high='50';config.low='';calc()")
+node('openRetest').onclick()
+assert.equal(node('retestCount').textContent,'2 段 · 2 点')
+assert.match(node('retestRows').innerHTML,/离群 · 保留/)
+node('retestFilter').selectedIndex=1
+node('retestFilter').onchange()
+assert.equal(node('retestSave').disabled,true)
+run('applyInterval(2,30)')
+assert.equal(node('retestDialog').open,false)
+node('openRetest').onclick()
+assert.equal(node('retestCount').textContent,'0 段 · 0 点')
+console.log('PASS retest UI, batch isolation, deep link beyond 100 points, last partial page, escaped IDs and refreshed scope')

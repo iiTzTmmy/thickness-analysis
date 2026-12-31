@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>复测清单回归</title>
+<h1>复测清单回归</h1><p id="result">运行中</p><pre id="log"></pre>
+<iframe title="模拟测厚工作区" id="work" width="1150" height="760"></iframe>
+<script>
+(async()=>{
+  const result=document.getElementById('result'),log=document.getElementById('log'),frame=document.getElementById('work')
+  let passed=0,download
+  const assert=(ok,name)=>{if(!ok)throw Error(name);passed++;log.textContent+='PASS '+name+'\n'}
+  const wait=async test=>{for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,40))}throw Error('条件等待超时')}
+  window.saveWorkspaceFile=(blob,name)=>{download={blob,name}}
+  try{
+    const ready=new Promise(resolve=>frame.onload=resolve)
+    frame.src='../modules/thickness/index.html'
+    await ready
+    const w=frame.contentWindow,$=id=>frame.contentDocument.getElementById(id)
+    const click=id=>$(id).click(),text=id=>$(id).textContent
+    const change=(id,k)=>{$(id).selectedIndex=k;$(id).dispatchEvent(new w.Event('change',{bubbles:true}))}
+    const list=()=>$('retestRows').querySelectorAll('button[data-run]')
+    const count=s=>text('retestCount')===s
+    const add=async(files)=>{
+      w.imports()
+      const dt=new w.DataTransfer()
+      for(const [name,values] of files){
+        const rows=values.map((v,i)=>String(i+1).padStart(3,'0')+','+v)
+        dt.items.add(new w.File(['测点编号,厚度(μm)\n'+rows.join('\n')],name))
+      }
+      $('pick').files=dt.files
+      $('pick').dispatchEvent(new w.Event('change',{bubbles:true}))
+      await wait(()=>$('load'))
+      click('load')
+      await wait(()=>!$('modal').open)
+    }
+    click('openRetest')
+    assert(text('retestScope').includes('模拟示例')&&text('retestScope').includes('未设厚度限值'),'示例与未设限明确标识')
+    click('closeRetest')
+    await add([['A.csv',[50,51,51.1,51.3,48,-2147,-2147,'',50]],['B.csv',[50,50,54,...Array(37).fill(50)]]])
+    w.settings();$('low').value='49';$('high').value='51';click('ok')
+    const snapshot=w.thicknessProjectSnapshot(),baseline=text('result')
+    click('openRetest')
+    assert(count('5 段 · 7 点')&&list().length===5,'分批分原因合并，等于上限无告警')
+    assert(text('retestRows').includes('最大越限 0.3 μm')&&text('retestRows').includes('编号 004'),'最偏读数和原编号')
+    assert(text('retestRows').includes('甲设备码')&&text('retestRows').includes('甲缺失'),'连续设备码与缺值分开')
+    list()[0].click()
+    assert(text('readingTrace').includes('A.csv')&&text('readingTrace').includes('采样点 4'),'采样序号相同只定位第一批最大偏差点')
+    assert($('detail').querySelectorAll('tr').length===3&&!text('detail').includes('B.csv'),'仅显示所选段的两个点')
+    assert(text('result')===baseline&&text('scope')==='全部测点','定位不改变分析区间和报告结论')
+    click('openRetest');change('retestFilter',2)
+    assert(count('1 段 · 1 点')&&text('retestRows').includes('剔除 · 高于上限'),'单独复核被剔除的越限点')
+    click('retestSave');await wait(()=>download)
+    const rows=w.MeasurementInput.parseCsv(await download.blob.text())
+    assert(rows.length===2&&download.name.includes('内部复测')&&rows[1].cells.includes('B.csv')&&rows[1].cells.includes('003'),'仅导出所选分类，保留文件名和原始编号')
+    list()[0].click()
+    assert(text('readingTrace').includes('B.csv')&&text('page').includes('1 点'),'同序号切到第二批单点')
+    click('clearReading')
+    assert(text('page').includes('49 点')&&$('readingTrace').hidden,'清除定位后恢复完整明细')
+    click('remove');click('openRetest');change('retestFilter',1)
+    assert(count('3 段 · 4 点'),'重新纳入后超限和离群不重复计数')
+    click('closeRetest');w.applyInterval(4,7);click('openRetest')
+    assert(count('3 段 · 4 点')&&text('retestRows').includes('定位点 4'),'选区裁剪保留原采样点号')
+    click('closeRetest');w.applyInterval(1,2);click('openRetest')
+    assert(count('0 段 · 0 点')&&$('retestSave').disabled,'空清单禁止下载')
+    click('closeRetest')
+    w.restoreThicknessProject(w.validateThicknessProject(snapshot))
+    click('openRetest')
+    assert(count('5 段 · 7 点')&&text('result')===baseline,'恢复工程后按原规则重新生成')
+    click('closeRetest')
+    await add([['C.csv',Array.from({length:45},(_,i)=>i%2?48:52)]])
+    change('batch',3)
+    frame.width='390'
+    await wait(()=>w.innerWidth===390)
+    click('openRetest')
+    assert(count('45 段 · 45 点')&&list().length===20,'交替高低超限分段并分页')
+    const dialog=$('retestDialog')
+    assert(dialog.scrollWidth<=dialog.clientWidth+1&&$('retestRows').scrollWidth<=$('retestRows').clientWidth+1,'390 像素窄屏清单不横向溢出')
+    $('retestNumber').value='3';click('retestGo')
+    assert(list().length===5&&$('retestNext').disabled,'跳至末页')
+    download=null;click('retestSave');await wait(()=>download)
+    assert(w.MeasurementInput.parseCsv(await download.blob.text()).length===46,'从末页导出包含全部 45 段')
+    list()[4].click()
+    assert(text('readingTrace').includes('采样点 45')&&text('readingTrace').includes('C.csv'),'末页定位准确')
+    click('openRetest')
+    assert($('retestNumber').value==='3'&&list().length===5,'返回保留原页')
+    result.textContent='全部通过：'+passed+' 项'
+  }catch(e){result.textContent='失败：'+e.message;log.textContent+=e.stack}
+})()
+</script></html>
