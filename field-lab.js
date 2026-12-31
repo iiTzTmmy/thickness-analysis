@@ -141,7 +141,7 @@ globalThis.FieldLab=(()=>{
  bind('diagRun',()=>{
   const hz=number('diagRate'),d=F.diagnose(group().a,hz,number('diagJump'))
   output('异常诊断',['事件','起点','终点','原因或跳变量 μm','持续时间 ms'],d.events.map(r=>[...r,1000*(r[2]-r[1]+(r[0]==='无效'?1:0))/hz]),
-   '线性趋势 '+decimals(d.drift)+' μm/min。若为扫描，趋势含工件形貌。请复核失效区的光强、量程和跳变处的界面切换。')
+   '有效 '+d.n+' / '+group().a.length+' 点，采样跨度 '+decimals(d.span)+' 秒，线性趋势 '+decimals(d.drift)+' μm/min。若为扫描，趋势含工件形貌。请复核失效区的光强、量程和跳变处的界面切换。')
  })
  bind('fftRun',()=>{
   const hz=number('diagRate'),a=F.diagnose(group().a,hz,1).best
@@ -152,13 +152,13 @@ globalThis.FieldLab=(()=>{
   ctx.fillText('0 Hz',10,292);ctx.fillText(decimals(hz/2)+' Hz',830,292)
   ctx.fillStyle='#1974bc'
   bins.forEach(([x,y])=>ctx.fillRect(10+937*2*x/hz,265,Math.max(1,937/bins.length),-220*y/(max||1)))
-  output('幅值谱',['频率 Hz','单边幅值 μm'],bins,'序号 '+a[0].i+'–'+a[n-1].i+'，分辨率 '+decimals(hz/n)+' Hz。'+(peaks.length?'主要峰值 '+peaks.slice(0,3).map(r=>decimals(r[0])).join('、')+' Hz，请与设备转速及振动频率对照。':'未检出明显谱峰。'))
+  output('幅值谱',['频率 Hz','单边幅值 μm'],bins,'序号 '+a[0].i+'–'+a[n-1].i+'，分辨率 '+decimals(hz/n)+' Hz。'+(peaks.length?'主要峰值 '+peaks.slice(0,3).map(r=>decimals(r[0])+' Hz（'+decimals(r[1])+' μm）').join('、')+'，请与设备转速及振动频率对照。':'未检出明显谱峰。'))
  })
  bind('grrRun',()=>{
   const t=F.grr(lines('grrData',3))
-  output('交叉 GR＆R',['来源','方差 μm²','标准差 μm','6σ μm'],['重复性','人员','交互','工件','测量系统','总变差'].map((name,i)=>{
-   const v=[t.ev,t.av,t.interaction,t.pv,t.gauge,t.total][i];return [name,v,Math.sqrt(v),6*Math.sqrt(v)]
-  }),'测量系统占总标准差 '+decimals(t.percent)+'%（研究变差口径，未使用公差）。')
+  output('交叉 GR＆R',['来源','方差 μm²','标准差 μm','6σ μm','方差贡献率 %'],['重复性','人员','交互','工件','测量系统','总变差'].map((name,i)=>{
+   const v=[t.ev,t.av,t.interaction,t.pv,t.gauge,t.total][i];return [name,v,Math.sqrt(v),6*Math.sqrt(v),t.total?100*v/t.total:'—']
+  }),t.p+' 件 × '+t.o+' 人 × '+t.r+' 次。'+(t.total?'测量系统占总标准差 '+decimals(t.percent)+'%（研究变差口径）。':'总变差为零，无法计算占比。')+'测量系统为前三项合计，未作合格判定。')
  })
  bind('roiRun',()=>{
   const g=group(),r=F.region(g,config.width,config.snake),ctx=canvas.getContext('2d')

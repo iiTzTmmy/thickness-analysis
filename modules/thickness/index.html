@@ -33,7 +33,69 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 .measurement-meter span{flex:1 1 220px;min-width:0}
 .measurement-meter progress{accent-color:#2465ef;max-width:100%}
 </style><link rel="stylesheet" href="../../module-theme.css?v=ui17"><script>if(window.parent!==window)document.documentElement.classList.add("in-workbench");</script>
-<link rel="stylesheet" href="../../field.css?v=ui19"><link rel="stylesheet" href="../../review.css?v=19"><header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
+<link rel="stylesheet" href="../../field.css?v=ui19"><link rel="stylesheet" href="../../review.css?v=19">
+<style>
+/* 工作区只保留一层分区，提示、状态和图表不受折叠影响。 */
+html[data-workspace-module="thickness"] body{background:#fff}
+body>header nav,body>main{width:min(96%,1530px)}
+body>header nav{min-height:50px;height:auto;padding:8px 0;flex-wrap:wrap}
+header nav h1{font-size:19px}
+header nav>img{display:none}
+.in-workbench header nav h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+body>main{padding:8px 0 32px}
+body .jump{display:flex;overflow:auto;gap:4px;align-items:center;background:white;border-bottom:1px solid #e7edf4;scrollbar-width:thin}
+body .jump button[data-go]{border:0;background:none;flex:none;border-radius:0;font-size:14px}
+body .jump [aria-current]{color:#205ccc;box-shadow:inset 0 -2px #205ccc}
+body main .box,body main #stats article{border:0!important;border-radius:0;box-shadow:none!important;padding:12px 0;margin:0;min-width:0}
+body main>.box,body main>.bottom,body main #stats{border-top:1px solid #e5ebf2!important}
+body main #dataStart{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 8px;align-items:center}
+#dataStart>button{background:transparent;color:#2054a3;border:0;padding:7px 9px}
+/* Keep the right-aligned menu inside the toolbar even when it wraps. */
+#dataStart .more-menu{position:relative;margin:0 0 0 auto}
+.more-menu>summary{min-height:36px;padding:6px 10px;color:#365174}
+.more-menu:not([open])>.more-menu-list{display:none}
+.more-menu[open]>.more-menu-list{position:absolute;right:0;top:100%;display:grid;z-index:30;background:white;border:1px solid #e1e8f0;border-radius:9px;padding:5px;min-width:142px;box-shadow:0 8px 24px #192b4914}
+.more-menu-list button{border:0;justify-content:flex-start}
+.more-menu-list button:hover,#dataStart>button:hover{background:#f1f6ff}
+body main .tools{gap:10px 18px;padding:10px 0;flex-wrap:wrap}
+body main .project-options{margin:0 0 10px}
+.project-options summary{display:list-item;color:#536882;font-size:13px;width:fit-content}
+.project-options .row{flex-wrap:wrap}
+#projectStatus:empty{display:none}
+body main #stats{margin:0;gap:0;background:#f5f8fc;border:0!important;border-radius:8px}
+body main #stats article{padding:12px;background:none}
+#stats .badge{display:none}
+#stats .number{font-size:clamp(18px,1.8vw,25px);letter-spacing:0;margin-top:4px;overflow-wrap:anywhere}
+body main #quality{padding:8px 0!important;border:0!important;font-size:13px!important}
+body main #chart:fullscreen{background:white;padding:14px}
+body main .pro>summary{font-size:15px;gap:9px}
+body main .pro>summary small{font-size:13px}
+body main .pro[open]>summary{margin-bottom:10px}
+#chart .tabs{background:none;padding:0;max-width:100%;flex-wrap:wrap}
+#chart .tabs button{border:0;padding:8px 10px}
+#chart .tabs button.active{background:#e8f1ff;box-shadow:none;color:#1452bc}
+#chart #zone{flex-wrap:wrap}
+@media(max-width:960px){
+ body main #stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ body main .tools .grow{display:none}
+ body main .tools label{max-width:100%;min-width:0}
+ body main .tools select{min-width:0;max-width:100%}
+}
+@media(max-width:600px){
+ body main #stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body main #dataStart{gap:3px;position:relative}
+ #dataStart .more-menu{position:static}
+ #dataStart .more-menu-list{max-width:100%;min-width:min(150px,100%);top:calc(100% - 4px)}
+ #dataStart button svg{display:none}
+ #dataStart>button,.more-menu>summary{font-size:13px;padding:7px 5px}
+ #chart .tabs{width:auto;flex:1;justify-content:flex-start}
+ #chart .tabs button{font-size:13px;padding:6px}
+ #chart .tabs svg{display:none}
+ #chart .row>.grow{display:none}
+ body main .pro>summary small{display:none}
+}
+</style>
+<header><nav><img src="../../probe.svg" alt="" width="36" height="36"><div><h1>测厚分析</h1></div><div class=grow></div><button onclick="report()" data-i="down">导出报告</button><button class=primary onclick="imports()" data-i="up">导入 CSV</button></nav>
 <div class="jump" role="group" aria-label="测厚分区">
  <button data-go="dataStart">数据与图表</button>
  <button data-go="advanced">更多分析</button>
@@ -42,19 +104,18 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
  <button data-go="readings">测量明细</button>
 </div></header>
 <main>
-<div class="row data-actions" id="dataStart"><span id=source class=tag></span><div class=grow></div><details class="more-menu"><summary>更多操作</summary><div class="more-menu-list">
-<button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button>
+<div class="row data-actions" id="dataStart"><span id=source class=tag></span><div class=grow></div><button onclick="settings()" data-i="set">分析参数</button><button onclick="calc();msg('已按当前参数重新计算')" data-i="redo">重新计算</button><details class="more-menu"><summary>更多操作</summary><div class="more-menu-list">
 <button type="button" id="projectSave">保存项目</button><button type="button" id="projectLoad">恢复项目</button>
 <button onclick="manage()" data-i="files">数据管理</button><button title="使用说明" onclick="help()" data-i="help">使用说明</button>
 </div></details><input hidden type="file" id="projectInput" accept=".json,.measurement-project.json,.gz,.jsonl.gz,application/json,application/gzip"></div>
 <small id="projectStatus" role="status" aria-live="polite"></small>
-<details class="project-options"><summary>本地项目与草稿</summary><div class="row"><small>手动保存为本地文件，恢复时重新计算。项目保存映射读数和复核参数，请保留原 CSV。恢复后请重新核对固定测点、两路同步和偏移。</small><label class="inline"><input type="checkbox" id="autoDraft">本机自动草稿</label><button id="recover">恢复草稿</button><button id="forget">清除草稿</button><small id="draftState" role="status">默认关闭，仅限本浏览器，最多 20 万点。</small></div></details>
 <div class="box tools"><label class=inline>样品<select id=sample></select></label><label class=inline>通道<select id=channel></select></label><label class=inline>测量批次<select id=batch></select></label><div class=grow></div><label class=inline><input type=checkbox id=remove checked>剔除异常点</label></div>
+<details class="project-options"><summary>本机草稿</summary><div class="row"><small>恢复时重新计算，请保留原 CSV 并复核固定测点、同步和偏移。</small><label class="inline"><input type="checkbox" id="autoDraft">本机自动草稿</label><button id="recover">恢复草稿</button><button id="forget">清除草稿</button><small id="draftState" role="status">默认关闭，仅限本浏览器，最多 20 万点。</small></div></details>
 <div class=metrics id=stats></div><div id="measurementWarning" class="measurement-warning" role="status" hidden></div><div id=quality class="box" style="padding:12px 18px;font-size:14px;color:#526883" role=status></div>
 <div id="excludedNotice" hidden><span role="status" id="excludedSummary"></span><button id="inspectExcluded">复核剔除点</button></div>
-<section id=chart class=box><div class=row><h2>测量数据可视化</h2><div class=grow></div><div class=tabs><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><button class=plain aria-label="全屏切换" data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
+<section id=chart class=box><div class=row><div class=tabs role="group" aria-label="测量图表"><button data-i=line onclick="tab(0)">测量曲线</button><button data-i=grid onclick="tab(1)">二维伪彩色图</button><button data-i=cube onclick="tab(2)">三维表面图</button></div><div class=grow></div><button class=plain aria-label="全屏切换" data-i=expand title="全屏切换" onclick="fullscreen()"></button></div>
 <div id=zone><span id=scope>全部测点</span><label>起点 <input type=number min=1 id=fromPt></label><label>终点 <input type=number min=1 id=toPt></label><button id=applyPt>分析区间</button><button id=resetPt>恢复全部</button><label class=inline><input type=checkbox id=showExcluded>显示已剔除离群点</label><small id=guide>横向拖选曲线选区间</small><button id=inspect></button></div><div id=legend class=legend></div><div class=plot><canvas id=plot></canvas><div id=selection hidden></div><div id=tip hidden></div></div><div class=row style="margin-top:8px"><small id=foot></small><div class=grow></div><small id=hint></small></div></section>
-<details class="box pro" id="advanced"><summary>更多分析　<small>复核、现场工具与滤波</small></summary>
+<details class="box pro" id="advanced"><summary>更多分析　<small>复核 · 现场工具 · 滤波</small></summary>
 <details id="review" class="box pro">
 <summary>测量复核　<small id="rvScope"></small></summary>
 <p>使用当前区间的原始有限读数，含统计离群点。复核结果不修改原始数据。</p>
@@ -122,7 +183,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <label class="inline"><input id="stable" type="checkbox">确认过程稳定、样本独立且近似正态</label>
 <p id="cap" role="status"></p><small>仅用主批次原始有限读数，包含统计离群点，不含设备码。以相邻移动极差均值 ÷ 1.128 估算批内 σ。扫描轮廓、相关数据不适用，结果仅供分析。</small></div></div></div></details>
 </details>
-<details class="box pro" id="reportSettings"><summary>报告模板　<small>标准报告 · 客户交付 · 内部复核</small></summary>
+<details class="box pro" id="reportSettings"><summary>报告设置</summary>
 <div class="row"><label>模板<select id="layout"><option>标准报告</option><option>客户交付</option><option>内部复核</option></select></label>
 <label>客户<input id="customer" type="text" maxlength="60"></label><label>设备型号<input id="device" type="text" maxlength="60"></label><label>探头型号<input id="sensor" type="text" maxlength="60"></label><label>测试人<input id="operatorName" type="text" maxlength="30"></label></div>
 <p class="muted">客户交付版以代号显示批次，隐藏测试人和来源文件。请核对手填文字、模板和照片。内部复核保留来源文件。工程和专业分析 CSV 含原始信息。</p></details>
@@ -132,7 +193,7 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <label>测试条件 / 备注（可选）<input id=conclusionContext maxlength=250 placeholder="设备、探头、工况等"></label>
 <label class="inline confirm-fixed"><input type=checkbox id=conclusionFixed>确认批内为同一固定位置、同工况的连续重复测量（非扫描）</label></div>
 <small id=conclusionStatus role=status></small><p id=result aria-live=polite></p></section></div>
-<details class="box pro" id="evidence"><summary>查看分批判定证据</summary><div class=row><h2>分批 3σ 判定与证据</h2><div class=grow></div><small>比较不受上方重复性显示参数影响</small><button id=copyEvidence>复制证据表</button></div><p class=muted>每一导入映射批次独立统计；未确认固定位置时，仅描述批内测点波动。相邻差仅在确认固定位置连续采样时计算，不跨无效、剔除或不连续序号。原始读数精度与取舍规则仍见数据质量和测量明细。</p><div id=conclusionEvidence class=scroll></div></details>
+<details class="box pro" id="evidence"><summary>分批 3σ 判定与证据</summary><div class=row><div class=grow></div><small>比较不受上方重复性显示参数影响</small><button id=copyEvidence>复制证据表</button></div><p class=muted>每一导入映射批次独立统计；未确认固定位置时，仅描述批内测点波动。相邻差仅在确认固定位置连续采样时计算，不跨无效、剔除或不连续序号。原始读数精度与取舍规则仍见数据质量和测量明细。</p><div id=conclusionEvidence class=scroll></div></details>
 <section class=box id="readings"><div class=row><h2>测量明细</h2><div class=grow></div><select id=show aria-label="测点状态"><option>全部测点</option><option>仅异常点</option><option>纳入且超限</option><option>仅无效点</option><option>仅纳入统计</option><option>剔除且原值越限</option></select></div>
 <form class="row" id="readingSearch" novalidate>
 <select id="readingKey" aria-label="定位方式"><option>采样点</option><option>源文件起始行</option></select>
@@ -143,5 +204,5 @@ body{background:transparent}header{border:1px solid #e0e7f1;border-radius:12px;p
 <form class="row" id="pageForm"><button type="button" id=prev>上一页</button><small id=page role="status"></small><button type="button" id=next>下一页</button>
 <input type="number" id="pageNumber" min="1" required aria-label="页码" inputmode="numeric"><button id="pageGo">跳页</button></form>
 <div id="readingTrace" hidden></div><div id=detail class=scroll></div></section>
-</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=24"></script><script src="../../studio-tools.js?v=24"></script><script src="../../field-core.js?v=24"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=20"></script><script src="../../review-core.js?v=24"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=24"></script><script src="../../section-nav.js?v=ui19"></script></html>
+</main><dialog id=modal></dialog><div id=toast hidden></div><script src="../../project-file.js?v=20"></script><script src="../../thickness-conclusion.js?v=1"></script><script src="../../measurement-input.js?v=20"></script><script src="../../app.js?v=20"></script><script src="../../export.js?v=20"></script><script src="../../signal-analysis.js?v=24"></script><script src="../../studio-tools.js?v=24"></script><script src="../../field-core.js?v=25"></script><script src="../../field-report.js?v=20"></script><script src="../../field-lab.js?v=25"></script><script src="../../review-core.js?v=24"></script><script src="../../review-plot.js?v=20"></script><script src="../../review.js?v=24"></script><script src="../../section-nav.js?v=ui19"></script></html>
 

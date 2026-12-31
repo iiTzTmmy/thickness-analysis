@@ -87,7 +87,9 @@ function diagnose(points,hz,threshold){
   const dx=p.i-mx;mx+=dx/++n;my+=(p.v-my)/n;xx+=dx*(p.i-mx);xy+=dx*(p.v-my)
  }
  requireThat(n>=2,'有效点不足 2 个')
- return {events,best:points.slice(bestStart,bestStart+bestLength),drift:xy/xx*hz*60}
+ // Use the selected acquisition axis, including invalid slots, for elapsed time.
+ const span=(points.at(-1).i-points[0].i)/hz
+ return {events,best:points.slice(bestStart,bestStart+bestLength),drift:xy/xx*hz*60,n,span}
 }
 // Mean-removed Hann window, one-sided peak amplitudes, no gap interpolation.
 function spectrum(a,hz){
@@ -134,7 +136,7 @@ function grr(rows){
  const ev=means.reduce((s,[,,m,a])=>s+ss(a,v=>v-m),0)/(p*o*(r-1))
  const av=Math.max(0,(msO-msI)/(p*r)),interaction=Math.max(0,(msI-ev)/r),pv=Math.max(0,(msP-msI)/(o*r))
  const gauge=ev+av+interaction,total=gauge+pv
- return {ev,av,interaction,pv,gauge,total,percent:total?100*Math.sqrt(gauge/total):NaN}
+ return {p,o,r,ev,av,interaction,pv,gauge,total,percent:total?100*Math.sqrt(gauge/total):NaN}
 }
 function pairFolders(groups){
  const pairs=new Map()

@@ -33,20 +33,6 @@
   }
   for(const m of modules.filter(m=>!primary.includes(m.id)))sideMore.append(navLink(m.id,m.name,m.icon,m.status!=='ready'))
   nav.append(sideMore)
-  // Decorative wireframe surface, independent of all measurement data.
-  const mesh=$('mesh')
-  for(let row=0;row<=28;row++){
-    const path=document.createElementNS(mesh.namespaceURI,'path')
-    const coords=[]
-    for(let i=0;i<=120;i++){
-      const t=i/120,u=row/28
-      const x=12+331*t+77*u
-      const y=82+72*u-42*t+15*Math.sin(12*t+u*3)-50*Math.exp(-((t-.44-u*.22)**2)*84)+7*Math.sin(22*t-3*u)
-      coords.push((i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1))
-    }
-    path.setAttribute('d',coords.join(''));path.setAttribute('opacity',String(.33+row*.022))
-    mesh.append(path)
-  }
   const pinKey='measurement-workspace:pinned'
   let pinned=new Set()
   try{
@@ -63,17 +49,16 @@
   $('backOverview').onclick=()=>location.hash='overview';
   // 模块只有六个：只保留搜索，常用模块靠星标置顶，不再叠加分类筛选行。
   const descriptions={
-    thickness:'分段测厚、核对公差与标定结果，导出测试报告。',
-    flatness:'拟合基准平面，在三维点云上定位高低偏差。',
-    step:'选取参考区和目标区，比较高度差与区内波动。',
-    repeatability:'匹配多批次相同测点，查看极差、标准差和趋势。',
-    roughness:'对比原始与滤波轮廓，计算 Ra、Rq 和 Rz。',
-    'data-dashboard':'查看、编辑多组 CSV，按坐标搜索和分组导出。'
+    thickness:'批次对比、厚度公差与测试报告',
+    flatness:'平面拟合与三维偏差分布',
+    step:'区域高度差与波动',
+    repeatability:'同测点极差、标准差与趋势',
+    roughness:'轮廓滤波与 Ra、Rq、Rz',
+    'data-dashboard':'表格编辑、坐标查找与分组导出'
   }
   function card(m){
     const c=el('article','module-card '+m.status+' tone-'+(m.tone||'blue')),meta=el('div','card-meta')
-    const badge=el('div','module-icon '+m.tone),pin=el('button','pin')
-    badge.append(icon(m.icon))
+    const pin=el('button','pin')
     const chosen=pinned.has(m.id)
     pin.type='button';pin.dataset.pin=m.id
     pin.title=(chosen?'取消常用':'设为常用')+' · '+m.name
@@ -86,11 +71,11 @@
       const same=$('catalog').querySelector('[data-pin="'+m.id+'"]')
       ;(same||$('search')).focus({preventScroll:true})
     }
-    meta.append(badge,el('h3','',m.name),pin)
+    meta.append(pin,el('h2','',m.name))
     const action=el('div','card-action'),link=el('a','',m.status==='ready'?'进入分析 →':'查看规划 →')
     link.href='#'+m.id
     link.setAttribute('aria-label',(m.status==='ready'?'进入分析：':'查看规划：')+m.name)
-    action.append(el('span','',m.group),link)
+    action.append(link)
     c.append(meta,el('p','',descriptions[m.id]||m.description),action)
     return c
   }
