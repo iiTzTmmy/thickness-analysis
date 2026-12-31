@@ -66,23 +66,28 @@ function calibrate(train,check){
 }
 function diagnose(points,hz,threshold){
  requireThat(Number.isFinite(hz)&&hz>0&&Number.isFinite(threshold)&&threshold>0,'请填写真实采样率和正跳变阈值')
- const events=[];let last=null,best=[],start=0,invalid=null,n=0,mx=0,my=0,xx=0,xy=0
+ const events=[];let last=null,bestStart=0,bestLength=0,start=0,invalid=null,n=0,mx=0,my=0,xx=0,xy=0
  for(let j=0;j<=points.length;j++){
   const p=points[j]
   if(!Number.isFinite(p?.v)){
-   if(j-start>best.length)best=points.slice(start,j)
+   if(j-start>bestLength){bestStart=start;bestLength=j-start}
    start=j+1;last=null
    if(p&&!invalid)invalid=p
    if(!p&&invalid)events.push(['无效',invalid.i,points[j-1].i,invalid.reason||'检查量程、信号'])
    continue
   }
   if(invalid){events.push(['无效',invalid.i,p.i-1,invalid.reason||'检查量程、信号']);invalid=null}
-  if(last&&Math.abs(p.v-last.v)>threshold)events.push(['跳变',last.i,p.i,p.v-last.v])
+  if(last){
+   const diff=Math.abs(p.v-last.v)
+   const near=Math.abs(diff-threshold)<=4*Number.EPSILON*Math.max(Math.abs(p.v),Math.abs(last.v),threshold)
+   const jump=near?(typeof module==='object'?require('./measurement-input'):root.MeasurementInput).thickness(p.v,last.v,2,0,'μm','μm'):diff
+   if(jump>threshold)events.push(['跳变',last.i,p.i,p.v-last.v])
+  }
   last=p
   const dx=p.i-mx;mx+=dx/++n;my+=(p.v-my)/n;xx+=dx*(p.i-mx);xy+=dx*(p.v-my)
  }
  requireThat(n>=2,'有效点不足 2 个')
- return {events,best,drift:xy/xx*hz*60}
+ return {events,best:points.slice(bestStart,bestStart+bestLength),drift:xy/xx*hz*60}
 }
 // Mean-removed Hann window, one-sided peak amplitudes, no gap interpolation.
 function spectrum(a,hz){

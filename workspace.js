@@ -24,7 +24,15 @@
   function statusText(m){return m.status==='ready'?'已上线':'待接入'}
   function navLink(id,name,ico,planned){const link=el('a','nav-item');link.href='#'+id;link.dataset.route=id;link.append(icon(ico),el('span','',name));if(planned)link.append(el('span','side-state','待接入'));return link}
   const nav=$('nav');nav.append(navLink('overview','工作台总览','home',false));
-  for(const group of new Set(modules.map(m=>m.group))){nav.append(el('div','nav-group',group));for(const m of modules.filter(x=>x.group===group))nav.append(navLink(m.id,m.name,m.icon,m.status!=='ready'))}
+  const primary=['thickness','repeatability','flatness']
+  const sideMore=el('details','side-more')
+  sideMore.append(el('summary','','更多工具'))
+  for(const id of primary){
+    const m=modules.find(x=>x.id===id)
+    nav.append(navLink(m.id,m.name,m.icon,false))
+  }
+  for(const m of modules.filter(m=>!primary.includes(m.id)))sideMore.append(navLink(m.id,m.name,m.icon,m.status!=='ready'))
+  nav.append(sideMore)
   // Decorative wireframe surface, independent of all measurement data.
   const mesh=$('mesh')
   for(let row=0;row<=28;row++){
@@ -94,14 +102,24 @@
     roughness:'表面轮廓 粗糙度',
     'data-dashboard':'数据表 编辑 分组'
   }
+  let allTools=false
+  $('moreTools').onclick=()=>{allTools=!allTools;renderCatalog()}
   function renderCatalog(){
     const terms=$('search').value.trim().toLowerCase().split(/\s+/)
+    const searching=!!$('search').value.trim()
+    const favorites=m=>primary.includes(m.id)
+    const more=modules.filter(m=>!favorites(m)).length
+    $('moreTools').hidden=searching||more===0
+    $('moreTools').textContent=allTools?'收起其他工具':'更多工具（'+more+'）'
+    $('moreTools').setAttribute('aria-expanded',String(allTools))
     const list=modules.filter(m=>{
+      if(!searching&&!allTools&&!favorites(m))return false
       const haystack=[m.id,m.name,m.group,m.description,aliases[m.id],...(m.tags||[])].join(' ').toLowerCase()
       return terms.every(term=>haystack.includes(term))
     })
     const box=$('catalog')
-    list.sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id)))
+    const rank=m=>primary.includes(m.id)?primary.indexOf(m.id):primary.length
+    list.sort((a,b)=>Number(pinned.has(b.id))-Number(pinned.has(a.id))||rank(a)-rank(b))
     $('moduleCount').textContent=list.length===modules.length?modules.length+' 个模块':'显示 '+list.length+' / '+modules.length
     box.replaceChildren(...list.map(card))
     if(!list.length){
@@ -209,6 +227,7 @@
     target.focus()
   }
   function route(){let requested=location.hash.slice(1)||'overview';let m=modules.find(x=>x.id===requested);let id=m?m.id:'overview';if(requested!==id&&requested!=='overview')history.replaceState(null,'','#overview');active=id;
+    if(m&&!primary.includes(id))sideMore.open=true;
     $('overview').hidden=!!m;$('moduleView').hidden=!m;$('openDirect').hidden=!m||m.status!=='ready';$('currentCrumb').textContent=m?m.name:'总览';document.title=m?m.name+' · 数据分析工作台':'数据分析工作台';for(const a of nav.querySelectorAll('[data-route]')){if(a.dataset.route===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
     for(const [key,f] of frames){f.hidden=key!==id||m?.status!=='ready'}
     if(m){$('moduleGroup').textContent=m.group;$('moduleTitle').textContent=m.name;$('moduleDescription').textContent=m.description;$('moduleStatus').textContent=statusText(m);$('moduleStatus').className='status '+m.status;$('reservedPanel').hidden=m.status==='ready';

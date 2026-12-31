@@ -1,16 +1,16 @@
 // Explicit opt-in. Only precache static assets under this project scope.
 const prefix='workbench:'+self.registration.scope+':'
-const version=prefix+'23'
+const version=prefix+'24'
 const assets=[
- './','index.html','probe.svg','workspace.css?v=ui18','modules.js?v=field15','workspace.js?v=ui18',
+ './','index.html','probe.svg','workspace.css?v=24','modules.js?v=field15','workspace.js?v=24',
  'offline.js?v=15','workbench.webmanifest','module-theme.css?v=ui17',
  'project-file.js?v=1','project-file.js?v=20','project-profile.js?v=1','module-import.js?v=1','thickness-conclusion.js?v=1',
- 'measurement-input.js?v=20','measurement-worker.js?v=20','app.js?v=20','review-core.js?v=20','review-worker.js?v=20','review-plot.js?v=20','review.js?v=20','review.css?v=19','export.js?v=20',
- 'signal-analysis.js?v=14','studio-tools.js?v=20','field.css?v=ui19','section-nav.js?v=ui19','field-core.js?v=20',
+ 'measurement-input.js?v=20','measurement-worker.js?v=20','app.js?v=20','review-core.js?v=24','review-worker.js?v=24','review-plot.js?v=20','review.js?v=24','review.css?v=19','export.js?v=20',
+ 'signal-worker.js?v=24','signal-analysis.js?v=24','studio-tools.js?v=24','field.css?v=ui19','section-nav.js?v=ui19','field-core.js?v=24',
  'field-lab.js?v=20','field-report.js?v=20','field-template.pptx?v=15',
  ...['thickness','flatness','data-dashboard','step','roughness','repeatability'].map(m=>'modules/'+m+'/index.html'),
  'modules/repeatability/repeatability-core.js?v=20','modules/repeatability/repeatability.js?v=20',
- 'modules/repeatability/same-point-core.js?v=1','modules/step/step-core.js','modules/step/step.js?v=project1',
+ 'modules/repeatability/same-point-core.js?v=24','modules/step/step-core.js','modules/step/step.js?v=project1',
  'modules/roughness/roughness-core.js','modules/roughness/roughness.js?v=project1'
 ].map(path=>new URL(path,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil((async()=>{

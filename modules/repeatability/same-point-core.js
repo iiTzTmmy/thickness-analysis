@@ -1,6 +1,7 @@
 /* 同测点严格匹配，不使用图形对齐偏移，不混合测量采样字段。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SamePointCore=api})(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
+const source=typeof module==='object'?require('../../measurement-input'):globalThis.MeasurementInput;
 function indexBatch(result,mode){
   const index=new Map(),duplicates=new Set();
   let blank=0,invalid=0,duplicateRows=0;
@@ -39,7 +40,7 @@ function compare(results,mode){
       min=Math.min(min,v);max=Math.max(max,v);
     }
     if(!all)continue;
-    const sd=Math.sqrt(Math.max(0,m2/(n-1))),range=max-min;
+    const sd=Math.sqrt(Math.max(0,m2/(n-1))),range=max===min?0:source.thickness(max,min,2,0,'μm','μm');
     if(![mean,sd,range].every(Number.isFinite))throw Error('数值超出可计算范围，请核查原始单位与测量值。');
     const row={key,n,mean,sd,range,min,max,points};
     sumVar+=sd*sd;matched.push(row);

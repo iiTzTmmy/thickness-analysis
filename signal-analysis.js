@@ -21,14 +21,27 @@ function filter(a,type,windowSize,rate,cut){
    for(let j=start+1;j<end;j++)out[j]=type===3?alpha*out[j-1]+(1-alpha)*a[j]:alpha*(out[j-1]+a[j]-a[j-1])
   }else{
    const radius=(windowSize-1)/2
-   let sum=0,left=start,right=start
+   let sum=0,left=start,right=start,size=0
+   // Maintain one sorted window per run. No new arrays or sorting per output point.
+   const sorted=type===2?new Float64Array(windowSize):null
+   function lower(v){
+    let l=0,h=size
+    while(l<h){const mid=(l+h)>>>1;if(sorted[mid]<v)l=mid+1;else h=mid}
+    return l
+   }
    for(let j=start;j<end;j++){
-    while(left<j-radius)sum-=a[left++]
-    while(right<=j+radius&&right<end)sum+=a[right++]
+    while(left<j-radius){
+     const v=a[left++]
+     if(sorted){const i=lower(v);sorted.copyWithin(i,i+1,size);size--}else sum-=v
+    }
+    while(right<=j+radius&&right<end){
+     const v=a[right++]
+     if(sorted){const i=lower(v);sorted.copyWithin(i+1,i,size);sorted[i]=v;size++}else sum+=v
+    }
     if(type===1)out[j]=sum/(right-left)
     else{
-     const seq=a.slice(left,right).sort((x,y)=>x-y),k=seq.length>>1
-     out[j]=seq.length%2?seq[k]:(seq[k-1]+seq[k])/2
+     const k=size>>1
+     out[j]=size%2?sorted[k]:(sorted[k-1]+sorted[k])/2
     }
    }
   }

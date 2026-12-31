@@ -4,6 +4,14 @@ const api={}
 const input=typeof module==='object'?require('./measurement-input'):root.MeasurementInput
 const valueAt=(a,i)=>a instanceof Float64Array?a[i]:a[i]?.v
 // Monotone queues give the longest continuous window satisfying a peak-to-peak bound.
+function aboveSpan(max,min,span){
+ if(max===min)return false
+ const diff=max-min
+ if(!Number.isFinite(diff))return true
+ if(Math.abs(diff-span)>4*Number.EPSILON*Math.max(Math.abs(max),Math.abs(min),span))
+   return diff>span
+ return input.thickness(max,min,2,0,'μm','μm')>span
+}
 api.stable=function(a,span,min){
  if(!Number.isFinite(span)||span<0||!Number.isInteger(min)||min<2)throw Error('请填写非负极差和至少 2 点的整数长度')
  const low=new Int32Array(a.length),high=new Int32Array(a.length)
@@ -13,7 +21,7 @@ api.stable=function(a,span,min){
   while(u>l&&valueAt(a,low[u-1])>=valueAt(a,i))u--
   while(v>h&&valueAt(a,high[v-1])<=valueAt(a,i))v--
   low[u++]=i;high[v++]=i
-  while(valueAt(a,high[h])-valueAt(a,low[l])>span){
+  while(aboveSpan(valueAt(a,high[h]),valueAt(a,low[l]),span)){
    if(low[l]===start)l++
    if(high[h]===start)h++
    start++
@@ -87,7 +95,7 @@ api.align=function(a,b,max){
 // Preserve the complete main axis. Missing keys never slide the reference curve.
 const xy=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)?p.x+','+p.y:null
 const pointId=p=>String(p.id??'').trim()||null
-api.match=function(a,b,mode='auto',lag=0,opposed=false){
+function resolveMode(a,b,mode){
  if(mode==='auto'){
   const idA=a.some(p=>p.id!=null),idB=b.some(p=>p.id!=null)
   const hasXY=p=>p.x!==undefined||p.y!==undefined
@@ -97,6 +105,15 @@ api.match=function(a,b,mode='auto',lag=0,opposed=false){
   else if(idA||idB||xyA||xyB)throw Error('两路测点标识不一致，请补齐编号或坐标，或核对后手动选择采样序号')
   else mode='sequence'
  }
+ return mode
+}
+// Only sequence pairing uses equal acquisition offsets. Keyed comparisons search the entire reference.
+api.referenceAxis=function(a,full,mode='auto',start=a[0]?.i??1,end=a.at(-1)?.i??0){
+ const resolved=resolveMode(a,full,mode)
+ return {mode:resolved,points:resolved==='sequence'?full.slice(start-1,end):full}
+}
+api.match=function(a,b,mode='auto',lag=0,opposed=false){
+ mode=resolveMode(a,b,mode)
  if(mode==='sequence'){
   if(opposed)for(let i=0;i<Math.min(a.length,b.length);i++){
    const p=a[i],q=b[i]

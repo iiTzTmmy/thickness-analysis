@@ -136,7 +136,7 @@ canvas{min-height:200px;touch-action:none;cursor:grab}canvas.dragging{cursor:gra
 <input type="file" id="fileInput" accept=".csv,.txt,.tsv" hidden>
 <button class="ghost" id="demo">示例</button><button class="ghost" id="clear">清空</button>
 </div>
-<div class="row"><button class="ghost" id="projectSave" type="button">保存项目</button><button class="ghost" id="projectLoad" type="button">恢复项目</button><input type="file" id="projectFile" accept=".json" hidden></div><p class="hint">项目内含原始测量文本、映射及单位设置，恢复后重新评定；文件仅存于本地，请妥善保管。</p><p class="hint" id="projectStatus" role="status"></p>
+<details><summary style="cursor:pointer">本地项目</summary><div class="row"><button class="ghost" id="projectSave" type="button">保存项目</button><button class="ghost" id="projectLoad" type="button">恢复项目</button><input type="file" id="projectFile" accept=".json" hidden></div><p class="hint">项目内含原始测量文本、映射及单位设置，恢复后重新评定；文件仅存于本地，请妥善保管。</p></details><p class="hint" id="projectStatus" role="status"></p>
 <div class="settings">
 <label>XY 输入单位 <select id="xyUnit"><option>mm</option><option>µm</option><option>m</option></select></label>
 <label>Z 输入单位 <select id="zUnit"><option>mm</option><option>µm</option><option>m</option></select></label>

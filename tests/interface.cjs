@@ -40,7 +40,11 @@ const chosen=pin(items[1])
 chosen.onclick()
 const restored=start()
 assert.equal(pin(restored.catalog.children[0]).dataset.pin,chosen.dataset.pin)
+assert.equal(restored.catalog.children.length,3)
+restored.moreTools.onclick()
 assert.equal(restored.catalog.children.length,6)
+restored.moreTools.onclick()
+assert.equal(restored.catalog.children.length,3)
 pin(restored.catalog.children[0]).onclick()
 assert.equal(pin(restored.catalog.children[1]).dataset.pin,chosen.dataset.pin)
 home.search.value='fft GR&R'
@@ -55,7 +59,7 @@ const buttons=Array.from(read(file).matchAll(/data-go="([^"]+)"/g),([,go],i)=>{
  panel.scrollIntoView=()=>{panel.scrolled=true}
  return {...element(),dataset:{go}}
 })
-panels.fieldLab.tagName='DETAILS'
+panels.advanced.tagName='DETAILS'
 const header={offsetHeight:96,getBoundingClientRect:()=>({bottom:96}),querySelectorAll:()=>buttons}
 vm.runInNewContext(read('section-nav.js'),{
  document:{querySelector:()=>header,getElementById:id=>panels[id],addEventListener(){},documentElement:{style:{setProperty(){}}}},
@@ -63,5 +67,5 @@ vm.runInNewContext(read('section-nav.js'),{
 })
 assert.equal(buttons[0]['aria-current'],'location')
 for(const b of buttons){b.onclick();assert.ok(panels[b.dataset.go].scrolled)}
-assert.ok(panels.fieldLab.open)
+assert.ok(panels.advanced.open)
 console.log('PASS workspace favorites, reload, search and section navigation')

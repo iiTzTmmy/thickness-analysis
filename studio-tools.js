@@ -4,7 +4,24 @@ globalThis.StudioTools=(()=>{
  let active=null,reference=[],cursor=0
  const number=x=>Number.isFinite(x)?x.toFixed(4):'—'
  const rawSeries=g=>Float64Array.from(g.a,p=>p.use?p.v:NaN)
+ let job=0,stop=null
+ function cancelFilter(){job++;stop?.();stop=null}
+ function filtered(a,type,...params){
+  const fallback=()=>S.filter(a,type,...params)
+  if(!type||a.length<50000||typeof Worker==='undefined')return fallback()
+  let worker
+  try{worker=new Worker('../../signal-worker.js?v=24')}catch{return fallback()}
+  $('signalSummary').textContent='正在后台滤波…'
+  return new Promise((resolve,reject)=>{
+   const done=(fn,v)=>{worker.terminate();stop=null;fn(v)}
+   stop=()=>done(resolve,null)
+   worker.onmessage=({data})=>data.error?done(reject,Error(data.error)):done(resolve,data.values)
+   worker.onerror=()=>done(resolve,Promise.resolve().then(fallback))
+   try{worker.postMessage([a,type,...params])}catch{worker.onerror()}
+  })
+ }
  function refresh(){
+  cancelFilter()
   active=null
   $('stable').checked=$('proSync').checked=false
   const prev=$('proMain').value
@@ -13,10 +30,12 @@ globalThis.StudioTools=(()=>{
   reference=raw.filter(g=>g.s===$('sample').value&&g.c!==$('channel').value)
   $('proRef').innerHTML=options(['不对比',...reference.map(g=>g.c+' · '+g.b)])
   $('proSync').disabled=true
-  if($('pro').open)compute(true)
+  if($('pro').open&&$('advanced').open)compute(true)
   schedule()
  }
- function compute(reset=false){
+ async function compute(reset=false){
+  cancelFilter()
+  const stamp=job
   active=null
   const g=groups[$('proMain').selectedIndex],type=$('proType').selectedIndex
   $('winLab').hidden=type===0||type>=3
@@ -26,23 +45,26 @@ globalThis.StudioTools=(()=>{
    if(!g?.a.length)throw Error('当前区间没有该批次的数据')
    const a=rawSeries(g),stats=S.summary(a)
    if(!stats.n)throw Error('当前批次没有纳入统计的测点')
-   const b=S.filter(a,type,+$('proWin').value,+$('proHz').value,+$('proCut').value)
+   const pending=filtered(a,type,+$('proWin').value,+$('proHz').value,+$('proCut').value)
+   const b=pending instanceof Promise?await pending:pending
+   if(stamp!==job||!b)return
    const start=g.a[0].i,end=g.a.at(-1).i
    const series=[['主批次原值',a,col(0)]]
    if(type)series.push([$('proType').value,b,col(1)])
    const other=reference[$('proRef').selectedIndex-1]
    let pair=null,hint=''
    if(other){
-    if(!$('proSync').checked)hint='请确认序号对应关系后查看对比。'
+    if(!$('proSync').checked)hint='请先核对两路测点对应关系。'
     else{
-     const slice=other.a.slice(start-1,end).map(p=>({...p}))
-     const refPoints=analyze({a:slice}).a
-     const match=ReviewCore.match(g.a,refPoints)
-     const ref=Float64Array.from(match.partners,p=>p?.use?p.v:NaN)
+     const axis=ReviewCore.referenceAxis(g.a,other.a,'auto',start,end)
+     const match=ReviewCore.match(g.a,axis.points,axis.mode)
+     const points=Array.from(a,(_,i)=>({v:match.partners[i]?.v??NaN}))
+     const ref=rawSeries(analyze({a:points}))
      pair=S.pairs(a,ref)
      series.push([other.c+' · '+other.b,ref,col(2)])
      hint='按'+match.label+'配对，共同有效 '+total(pair.n)+' / '+total(a.length)+' 点，差值均值 '+number(pair.mean)+' μm，差值标准差 '+number(pair.sd)+' μm，相关系数 '+number(pair.r)
-     if(ref.length!==a.length)hint+='。批次长度不同，仅比较重叠序号'
+     if(match.matched!=null)hint+='。主路未匹配 '+total(a.length-match.matched)+' 点，按完整对照批次查找'
+     else if(axis.points.length!==a.length)hint+='。仅比较重叠序号'
     }
    }
    active={g,a,b,start,end,series,pair,type,other}
@@ -57,7 +79,7 @@ globalThis.StudioTools=(()=>{
    if(reset)cursor=0
    $('proData').hidden=false;$('proSave').disabled=false
    plot();hist();capability()
-  }catch(e){$('signalSummary').textContent=e.message}
+  }catch(e){if(stamp===job)$('signalSummary').textContent=e.message}
  }
  function surface(id){
   const el=$(id),w=Math.max(265,el.clientWidth),h=el.clientHeight||240,d=Math.min(devicePixelRatio||1,2)
@@ -72,7 +94,7 @@ globalThis.StudioTools=(()=>{
    const i=Math.round(Math.min(end,Math.max(start,+$(id).value)))
    $(id).value=i;return i-start
   })
-  const limits=series.map(s=>S.summary(s[1]))
+  const limits=active.limits??=series.map(s=>S.summary(s[1]))
   let low=Math.min(...limits.map(s=>s.min)),high=Math.max(...limits.map(s=>s.max))
   const pad=(high-low)*.06||.001
   high+=pad;low-=pad
@@ -146,7 +168,10 @@ globalThis.StudioTools=(()=>{
   a.href=URL.createObjectURL(new Blob(parts,{type:'text/csv;charset=utf-8'}));a.download='测厚专业分析.csv'
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
- $('pro').ontoggle=()=>{if($('pro').open)compute()}
+ $('advanced').ontoggle=$('pro').ontoggle=()=>{
+  if($('advanced').open&&$('pro').open)compute()
+  else cancelFilter()
+ }
  $('proMain').onchange=()=>{$('stable').checked=$('proSync').checked=false;compute(true)}
  $('proRef').onchange=()=>{$('proSync').checked=false;$('proSync').disabled=!$('proRef').selectedIndex;compute()}
  for(const k of ['proType','proWin','proCut','proHz','proSync'])$(k).onchange=()=>compute()

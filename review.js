@@ -136,13 +136,14 @@ globalThis.Review=(()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
  function paired(opposed){
-  const [a,b]=pair(),lag=number('rvLag')
+  const a=main()?.a,lag=number('rvLag')
+  if(!a||!ref()||ref().a===main().full)throw Error('请选择不同批次或通道')
   if(opposed&&!$('rvSync').checked)throw Error('请先确认两路为同步距离且方向符合公式')
-  const mode=$('rvMatch').value||'auto'
+  const {points:b,mode}=R.referenceAxis(a,ref().a,$('rvMatch').value||'auto')
   const d=R.comparison(a,b,lag,opposed?number('rvBase'):undefined,mode)
   const title=opposed?'对射厚度 · 基准 '+d.base+' μm − 主 − 对照':'差值 · 主 − 对照 · 仅预览'
   const note=opposed?'已人工确认同步与计算方向，仅作复核。':
-    d.partners?'仅按唯一标识匹配，不插值，未用于主表统计。':
+    d.partners?'按主路选区在完整对照批次中匹配唯一标识，不插值，未用于主表统计。':
     (candidate&&candidate.lag===lag?candidateText(candidate)+' ':'')+'序号对应不保证同一位置，未用于主表统计。'
   const summary=title+' · '+d.method+'　｜　有效配对 '+total(d.n)+' / '+total(a.length)+'（'+(100*d.n/a.length).toFixed(1)+'%）'+'　｜　重叠无效 '+total(d.invalid)+
     '　｜　主路未匹配 '+total(d.missing)+'　｜　对照未匹配 '+total(d.extra)
@@ -160,7 +161,7 @@ globalThis.Review=(()=>{
   rvMany(){
    const g=main(),rows=[['批次','配对方式','有效配对 / 主路','平均差 μm','差值 SD μm','相关系数']]
    for(const other of groups)if(other!==g){
-    try{const d=R.paired(g.a,other.a,0,undefined,$('rvMatch').value||'auto');rows.push([other.b,d.method,d.n+' / '+g.a.length,fmt(d.mean),fmt(d.sd),fmt(d.r)])}
+    try{const axis=R.referenceAxis(g.a,other.full||other.a,$('rvMatch').value||'auto');const d=R.paired(g.a,axis.points,0,undefined,axis.mode);rows.push([other.b,d.method,d.n+' / '+g.a.length,fmt(d.mean),fmt(d.sd),fmt(d.r)])}
     catch(e){rows.push([other.b,e.message,'—','—','—','—'])}
    }
    if(rows.length===1)throw Error('请先选择全部批次并导入至少两批数据')
@@ -299,7 +300,7 @@ globalThis.Review=(()=>{
   const fallback=()=>R[task](...series,...args)
   if(typeof Worker==='undefined'||series[0].length<5000)return fallback()
   let worker
-  try{worker=new Worker('../../review-worker.js?v=20')}catch{return fallback()}
+  try{worker=new Worker('../../review-worker.js?v=24')}catch{return fallback()}
   status.textContent='后台分析中…'
   out.innerHTML='<button id="rvCancel">取消分析</button>'
   return new Promise((resolve,reject)=>{

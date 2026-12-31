@@ -337,3 +337,14 @@ footer{color:#526886}
   .module-card{padding:13px 14px 11px}
   .pin{width:40px;height:40px}
 }
+
+.side-more{margin-top:8px;color:#ccdbef;font-size:14px}
+.side-more summary{cursor:pointer;min-height:42px;padding:11px 10px;white-space:nowrap;border-radius:9px}
+.side-more summary:hover,.side-more[open]>summary{background:#ffffff14;color:white}
+#moreTools{margin:14px auto 0;display:block}
+#moreTools[hidden]{display:none}
+@media(max-width:720px){
+ .side-more{margin:0;flex:none}
+ .side-more[open]{display:flex;align-items:center;gap:6px}
+ .side-more summary{min-height:38px}
+}
